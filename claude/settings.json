@@ -39,7 +39,8 @@
     "rust-analyzer-lsp@claude-plugins-official": true,
     "cloudflare@cloudflare": true,
     "context-mode@context-mode": true,
-    "typescript-lsp@claude-plugins-official": true
+    "typescript-lsp@claude-plugins-official": true,
+    "pstack@cursor-plugins": true
   },
   "extraKnownMarketplaces": {
     "cloudflare": {
@@ -52,6 +53,12 @@
       "source": {
         "source": "github",
         "repo": "mksglu/context-mode"
+      }
+    },
+    "cursor-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "cursor/plugins"
       }
     }
   },
@@ -68,6 +75,7 @@
       "effortLevel": "high"
     }
   },
+  "autoCompactWindow": 400000,
   "advisorModel": "fable",
   "tui": "fullscreen",
   "skipWorkflowUsageWarning": true,
@@ -76,6 +84,5 @@
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "skipAutoPermissionPrompt": true,
-  "voiceEnabled": true,
-  "autoCompactWindow": 400000
+  "voiceEnabled": true
 }
