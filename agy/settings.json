@@ -4,7 +4,7 @@
   "altScreenMode": "always",
   "artifactReviewPolicy": "agent-decides",
   "enableTerminalSandbox": true,
-  "model": "Gemini 4 Neon (Medium)",
+  "model": "Orchestrator (Neon)",
   "notifications": true,
   "permissions": {
     "allow": [
