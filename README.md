@@ -45,6 +45,8 @@ mise bootstrap status
 
 `rex/init.lua`を`~/.config/rex/init.lua`へ配置します。キーバインド・キーモード・カスタムアクションのみを管理し、フォント・テーマなどの見た目はRexのSettings画面で設定します。`rex config check`で読み込みを確認できます。
 
+テーマはCatppuccin（ライトはLatte、ダークはMocha）を使います。`rex/themes/`のファイルを、RexのSettingsのテーマ設定からImport Theme Fileで読み込みます。
+
 新しいマシンでは`rex terminfo setup`を一度実行し、`xterm-rex`のterminfoとssh guardを入れます（ssh guardは`~/.ssh/config`に`Include`を追記します）。
 
 ## Antigravity CLI
