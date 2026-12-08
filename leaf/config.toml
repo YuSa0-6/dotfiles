@@ -1,0 +1,5 @@
+[reader]
+max_width = 140
+max_image_rows = 60
+colorful_markdown = true
+hide_link_urls = true
