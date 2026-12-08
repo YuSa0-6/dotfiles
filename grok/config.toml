@@ -1,0 +1,21 @@
+[cli]
+channel = "unified"
+installer = "internal"
+
+[cli.channels.unified]
+binary = "agent-host"
+
+[[cli.channels.unified.sources]]
+url = "https://x.ai/cli/unified"
+auth = "anonymous"
+
+[[cli.channels.unified.sources]]
+url = "https://storage.googleapis.com/grok-build-public-artifacts/cli/unified"
+auth = "anonymous"
+
+[ui]
+theme = "grokday"
+
+[models]
+default = "gemini-4-neon"
+default_reasoning_effort = "medium"
