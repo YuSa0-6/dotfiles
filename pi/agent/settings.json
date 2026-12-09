@@ -12,6 +12,7 @@
   "collapseChangelog": true,
   "selfUpdateCommand": "mise upgrade aqua:earendil-works/pi",
   "tuiMode": "regular",
+  "hideThinkingBlock": true,
   "notices": {
     "cacheMisses": true,
     "cacheWarming": true,
