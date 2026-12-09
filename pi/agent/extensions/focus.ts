@@ -29,13 +29,13 @@ class FirstLine extends Container {
 
 class HiddenResult extends Container {}
 
-let focus = true;
-let patched = false;
+// /reload や /new で extension は読み込み直されるが prototype の差し替えは残るので、状態はプロセスで 1 つにする
+const state: { focus: boolean; patched: boolean } = ((globalThis as any).__piFocusView ??= { focus: true, patched: false });
 
 function patchToolRendering() {
 	const proto = (ToolExecutionComponent as any)?.prototype;
-	if (!proto || patched) return;
-	patched = true;
+	if (!proto || state.patched) return;
+	state.patched = true;
 
 	// renderer は context.lastComponent を自分の返した component として再利用するので、差し替えた component は渡さない
 	const origContext = proto.getRenderContext;
@@ -48,7 +48,7 @@ function patchToolRendering() {
 	const origCall = proto.getCallRenderer;
 	proto.getCallRenderer = function () {
 		const renderer = origCall.call(this);
-		if (!focus || this.expanded) return renderer;
+		if (!state.focus || this.expanded) return renderer;
 		return (args: any, theme: any, context: any) => {
 			const component = renderer
 				? renderer(args, theme, context)
@@ -59,14 +59,14 @@ function patchToolRendering() {
 
 	const origResult = proto.getResultRenderer;
 	proto.getResultRenderer = function () {
-		if (!focus || this.expanded) return origResult.call(this);
+		if (!state.focus || this.expanded) return origResult.call(this);
 		return () => new HiddenResult();
 	};
 
 	// 描画定義を持たないツール用の表示
 	const origFormat = proto.formatToolExecution;
 	proto.formatToolExecution = function () {
-		if (!focus || this.expanded) return origFormat.call(this);
+		if (!state.focus || this.expanded) return origFormat.call(this);
 		return origFormat.call(this).split("\n")[0];
 	};
 }
@@ -75,7 +75,7 @@ export default function (pi: ExtensionAPI) {
 	patchToolRendering();
 
 	const apply = (ctx: ExtensionContext) => {
-		if (focus) ctx.ui.setHiddenThinkingLabel("");
+		if (state.focus) ctx.ui.setHiddenThinkingLabel("");
 		else ctx.ui.setHiddenThinkingLabel();
 	};
 
@@ -85,9 +85,9 @@ export default function (pi: ExtensionAPI) {
 		description: "Focus view (thinking とツール出力を隠す) を切り替える: /focus [on|off]",
 		handler: async (args, ctx) => {
 			const arg = args.trim();
-			focus = arg === "on" ? true : arg === "off" ? false : !focus;
+			state.focus = arg === "on" ? true : arg === "off" ? false : !state.focus;
 			apply(ctx);
-			ctx.ui.notify(`Focus view ${focus ? "enabled" : "disabled"}`);
+			ctx.ui.notify(`Focus view ${state.focus ? "enabled" : "disabled"}`);
 		},
 	});
 }
