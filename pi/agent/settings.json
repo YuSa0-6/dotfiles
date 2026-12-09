@@ -25,7 +25,8 @@
     "opencode-go/glm-*"
   ],
   "extensions": [
-    "/Users/yusa/.local/share/opencode-console/cli/pi-extension.js"
+    "/Users/yusa/.local/share/opencode-console/cli/pi-extension.js",
+    "/Users/yusa/workspace/dotfiles/pi/agent/extensions/focus.ts"
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.5.2"

@@ -1,0 +1,93 @@
+/**
+ * Focus view: Claude Code の `/focus` に近い表示にする。
+ *
+ * - hideThinkingBlock 時の "Thinking..." ラベルを消し、thinking を完全に非表示にする
+ * - すべてのツール (組み込み・extension・MCP) を、折りたたみ時は呼び出しの 1 行目だけにする
+ *   ctrl+o (app.tools.expand) で展開すると各ツール本来の表示に戻る
+ *
+ * extension のツールは描画関数を外から差し替えられないため、
+ * ToolExecutionComponent の prototype を差し替えて全ツールに効かせている。
+ *
+ * `/focus [on|off]` で切り替えられる。
+ */
+
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import { Container } from "@earendil-works/pi-tui";
+
+class FirstLine extends Container {
+	constructor(readonly inner: any) {
+		super();
+	}
+	render(width: number): string[] {
+		return this.inner.render(width).slice(0, 1);
+	}
+	invalidate(): void {
+		this.inner.invalidate?.();
+	}
+}
+
+class HiddenResult extends Container {}
+
+let focus = true;
+let patched = false;
+
+function patchToolRendering() {
+	const proto = (ToolExecutionComponent as any)?.prototype;
+	if (!proto || patched) return;
+	patched = true;
+
+	// renderer は context.lastComponent を自分の返した component として再利用するので、差し替えた component は渡さない
+	const origContext = proto.getRenderContext;
+	proto.getRenderContext = function (lastComponent: any) {
+		const last =
+			lastComponent instanceof FirstLine ? lastComponent.inner : lastComponent instanceof HiddenResult ? undefined : lastComponent;
+		return origContext.call(this, last);
+	};
+
+	const origCall = proto.getCallRenderer;
+	proto.getCallRenderer = function () {
+		const renderer = origCall.call(this);
+		if (!focus || this.expanded) return renderer;
+		return (args: any, theme: any, context: any) => {
+			const component = renderer
+				? renderer(args, theme, context)
+				: this.createCallFallback();
+			return new FirstLine(component);
+		};
+	};
+
+	const origResult = proto.getResultRenderer;
+	proto.getResultRenderer = function () {
+		if (!focus || this.expanded) return origResult.call(this);
+		return () => new HiddenResult();
+	};
+
+	// 描画定義を持たないツール用の表示
+	const origFormat = proto.formatToolExecution;
+	proto.formatToolExecution = function () {
+		if (!focus || this.expanded) return origFormat.call(this);
+		return origFormat.call(this).split("\n")[0];
+	};
+}
+
+export default function (pi: ExtensionAPI) {
+	patchToolRendering();
+
+	const apply = (ctx: ExtensionContext) => {
+		if (focus) ctx.ui.setHiddenThinkingLabel("");
+		else ctx.ui.setHiddenThinkingLabel();
+	};
+
+	pi.on("session_start", async (_event, ctx) => apply(ctx));
+
+	pi.registerCommand("focus", {
+		description: "Focus view (thinking とツール出力を隠す) を切り替える: /focus [on|off]",
+		handler: async (args, ctx) => {
+			const arg = args.trim();
+			focus = arg === "on" ? true : arg === "off" ? false : !focus;
+			apply(ctx);
+			ctx.ui.notify(`Focus view ${focus ? "enabled" : "disabled"}`);
+		},
+	});
+}
