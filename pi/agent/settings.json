@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "1.6.1",
+  "lastChangelogVersion": "1.8.0",
   "theme": "light/dark",
   "defaultProvider": "opencode-go",
   "defaultModel": "gemini-4-argon",
@@ -7,7 +7,10 @@
   "packages": [
     "npm:context-mode",
     "../../workspace/pi-dotfiles",
-    "npm:pi-lens"
+    "npm:pi-lens",
+    "npm:pi-pstack-adapter",
+    "npm:pi-subagents",
+    "npm:pi-ask-user"
   ],
   "collapseChangelog": true,
   "selfUpdateCommand": "mise upgrade aqua:earendil-works/pi",
@@ -25,10 +28,11 @@
     "opencode-go/glm-*"
   ],
   "extensions": [
-    "/Users/yusa/.local/share/opencode-console/cli/pi-extension.js",
-    "/Users/yusa/workspace/dotfiles/pi/agent/extensions/focus.ts"
+    "/Users/yusa/.local/share/opencode-console/cli/pi-extension.js"
   ],
   "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.5.2"
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.6.0",
+    "{\"source\":\"npm:pi-pstack-adapter\",\"scope\":\"user\"}": "0.13.0",
+    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0"
   }
 }

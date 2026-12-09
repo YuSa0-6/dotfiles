@@ -3,7 +3,6 @@
 "~/.zprofile" = { source = "zsh/.zprofile", mode = "symlink" }
 "~/.zshenv" = { source = "zsh/.zshenv", mode = "symlink" }
 "~/.config/rex/init.lua" = { source = "rex/init.lua", mode = "symlink" }
-"~/.config/rex/harness.lua" = { source = "rex/harness.lua", mode = "symlink" }
 "~/.config/leaf/config.toml" = { source = "leaf/config.toml", mode = "symlink" }
 "~/.config/zed/settings.json" = { source = "zed/settings.json", mode = "symlink" }
 "~/.config/zed/keymap.json" = { source = "zed/keymap.json", mode = "symlink" }
@@ -14,6 +13,9 @@
 "~/.config/nvim" = { source = "nvim", mode = "symlink" }
 "~/.gemini/antigravity-cli/settings.json" = { source = "agy/settings.json", mode = "copy" }
 "~/.pi/agent/settings.json" = { source = "pi/agent/settings.json", mode = "symlink" }
+"~/.pi/agent/extensions/focus.ts" = { source = "pi/agent/extensions/focus.ts", mode = "symlink" }
+"~/.pi/agent/extensions/questionnaire.ts" = { source = "pi/agent/extensions/questionnaire.ts", mode = "symlink" }
+"~/.pi/agent/skills" = { source = "pi/agent/skills", mode = "symlink" }
 "~/.pi-lens/config.json" = { source = "pi-lens/config.json", mode = "symlink" }
 "~/.claude/settings.json" = { source = "claude/settings.json", mode = "symlink" }
 "~/.claude/statusline.sh" = { source = "claude/statusline.sh", mode = "symlink" }
