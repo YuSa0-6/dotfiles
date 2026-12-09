@@ -10,6 +10,7 @@
     "npm:pi-lens"
   ],
   "collapseChangelog": true,
+  "selfUpdateCommand": "mise upgrade aqua:earendil-works/pi",
   "tuiMode": "regular",
   "notices": {
     "cacheMisses": true,
@@ -24,5 +25,8 @@
   ],
   "extensions": [
     "/Users/yusa/.local/share/opencode-console/cli/pi-extension.js"
-  ]
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.5.2"
+  }
 }
