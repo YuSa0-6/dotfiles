@@ -15,8 +15,8 @@
   "hideThinkingBlock": true,
   "notices": {
     "cacheMisses": true,
-    "cacheWarming": true,
-    "compactionCosts": true,
+    "cacheWarming": false,
+    "compactionCosts": false,
     "reasoningDrops": true
   },
   "enabledModels": [
