@@ -12,10 +12,18 @@ command -v rex >/dev/null && source <(rex completion zsh)
 
 [[ "$TERM_PROGRAM" == "kiro" ]] && . "$(kiro --locate-shell-integration-path zsh)"
 
+# ghq list without linked worktrees (a worktree has a .git file, a main checkout a .git directory)
+function ghq-repos() {
+  local root=$(ghq root) p
+  ghq list -p | while read -r p; do
+    [[ -d $p/.git ]] && print -r -- "${p#$root/}"
+  done
+}
+
 # ghq + fzf: Ctrl-G to jump to a ghq-managed repo
 function ghq-fzf() {
   local dir
-  dir=$(ghq list | fzf) && cd "$(ghq root)/$dir"
+  dir=$(ghq-repos | fzf) && cd "$(ghq root)/$dir"
   zle reset-prompt
 }
 zle -N ghq-fzf
@@ -24,7 +32,7 @@ bindkey '^G' ghq-fzf
 # ghq + fzf + rex: pick a repo under ~/workspace and open it as a Rex session named by the repo
 function rexp() {
   local dir
-  dir=$(ghq list | fzf --query "$1") || return
+  dir=$(ghq-repos | fzf --query "$1") || return
   rex new "${dir##*/}" -c "$(ghq root)/$dir" --window Terminal
 }
 
