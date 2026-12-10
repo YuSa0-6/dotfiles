@@ -7,14 +7,14 @@
     "ask": [],
     "defaultMode": "auto"
   },
-  "model": "fable",
+  "model": "sonnet",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "\"/Users/yusa/.claude/hooks/context-mode-cache-heal.mjs\""
+            "command": "\"$HOME/.claude/hooks/context-mode-cache-heal.mjs\""
           }
         ]
       },
@@ -32,7 +32,7 @@
   "enableWorkflows": true,
   "statusLine": {
     "type": "command",
-    "command": "bash /Users/yusa/.claude/statusline.sh",
+    "command": "bash $HOME/.claude/statusline.sh",
     "padding": 0
   },
   "enabledPlugins": {
@@ -42,7 +42,8 @@
     "context-mode@context-mode": true,
     "typescript-lsp@claude-plugins-official": true,
     "pstack@cursor-plugins": true,
-    "cc-plugin-you-should-know@builtin": true
+    "cc-plugin-you-should-know@builtin": true,
+    "ponytail@synced": false
   },
   "extraKnownMarketplaces": {
     "cloudflare": {
@@ -66,7 +67,7 @@
   },
   "language": "日本語",
   "sandbox": {
-    "enabled": true
+    "enabled": false
   },
   "effortLevel": "xhigh",
   "modelSettings": {
