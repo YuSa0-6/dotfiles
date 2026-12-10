@@ -13,7 +13,7 @@
 | `pi/agent/skills/rex-coordinator/scripts/rexco.sh` | 状態検知・楽観ロック送信・worktree 冪等管理を行う POSIX `sh` ヘルパー | 同スキル配下 |
 | `pi/agent/skills/rex-coordinator/scripts/rexco-watch.sh` | `rexco wait` を繰り返し、対応が必要な状態が出たら出力して終了コード 2 で終わる。Claude Code の PostToolUse hook（`asyncRewake`）から Bash のたびに起動され、状態ディレクトリがあるときだけ監視してコーディネータを自動で呼び戻す。通知済みの状態は繰り返さず、約 55 分で打ち切る | 同スキル配下。hook は `claude/settings.json` |
 | `pi/agent/skills/rex-coordinator/scripts/verify_rexco.sh` | 状態機械・不変条件・境界条件の自動検証スイート（54項目） | 同スキル配下 |
-| `pi/agent/skills/rex-coordinator/scripts/verify_watch.sh` | 監視スクリプトの回帰テスト（23項目）。スタブの `rexco` で、通知・重複抑止・持ち主の判定・取得失敗・TERM・強制終了後のロックを検証する | 同スキル配下 |
+| `pi/agent/skills/rex-coordinator/scripts/verify_watch.sh` | 監視スクリプトの回帰テスト（27項目）。スタブの `rexco` で、通知・重複抑止・持ち主の判定・取得失敗・TERM・強制終了後のロック・外側消失後の孤児・0件を挟む再利用を検証する | 同スキル配下 |
 
 ## 2. UI / UX モデル
 

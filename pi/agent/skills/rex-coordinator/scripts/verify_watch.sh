@@ -117,5 +117,26 @@ printf '== a  DONE  rev=1  (ok)\n' > "$OUT"
 run_here; eq "$W_RC" 2 "強制終了の後でも次の監視が動く（ロックが残らない）"
 wait 2>/dev/null
 
+# 10. 外側（hook）が強制終了された後の孤児は、通知を消費しない
+new_case t10
+printf '== a  DONE  rev=1  (ok)\n' > "$OUT"
+( printf '{"cwd":"%s"}' "$CASE" | REX_BLOCK=block:P REXCO_STATE="$ST" REXCO_BIN="$TMP/stub.sh" STUB_OUT="$OUT" STUB_LOG="$CASE/log" \
+  STUB_SLEEP=2 REXCO_WATCH_WAIT=2 sh "$WATCH" >/dev/null 2>&1 ) &
+sleep 1
+_o=$(ps -axo pid,command | awk -v w="sh $WATCH" 'index($0,w) && !index($0,"--here") && !/awk/ && !/lockf/ {print $1; exit}')
+kill -9 "$_o" 2>/dev/null; sleep 3
+eq "$(cat "$ST.watch.seen" 2>/dev/null)" "" "外側が消えた後の孤児は通知済みにしない"
+wait 2>/dev/null
+run_hook block:P; eq "$W_RC" 2 "孤児の後の次の hook が通知できる"
+
+# 11. タスクが 0 件になったら履歴を捨て、同名タスクの再利用を通知する
+new_case t11
+printf '== a  GONE  rev=-\n' > "$OUT"
+run_here; eq "$W_RC" 2 "GONE を通知する"
+rm -rf "$ST"/a "$ST"/b
+run_here
+mkdir -p "$ST/a"; printf 'block=block:A\n' > "$ST/a/meta"
+run_here; eq "$W_RC" 2 "タスクが 0 件を挟んだ同名の再利用を再通知する"
+
 printf '\nSUMMARY: pass=%s fail=%s\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]
