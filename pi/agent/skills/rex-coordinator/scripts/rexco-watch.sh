@@ -33,7 +33,7 @@ fi
 _state=${REXCO_STATE:-$_state}
 _seen="$_state.watch.seen"
 [ -d "$_state" ] || { rm -f "$_seen"; exit 0; }
-ls -d "$_state"/*/ >/dev/null 2>&1 || exit 0   # タスクが1つも無い
+ls -d "$_state"/*/ >/dev/null 2>&1 || { rm -f "$_seen"; exit 0; }   # タスクが1つも無い（同名の再利用を抑止しないよう履歴も捨てる）
 
 if [ "${REXCO_WATCH_LOCKED:-}" != 1 ]; then
   # hook の呼び出し元が持ち主でなければ監視しない。サブ自身（REX_BLOCK がタスクの block）や、
@@ -44,16 +44,17 @@ if [ "${REXCO_WATCH_LOCKED:-}" != 1 ]; then
     if [ -n "$_parents" ] && ! printf '%s\n' "$_parents" | grep -qxF "$REX_BLOCK"; then exit 0; fi
   fi
   # 状態ディレクトリごとに監視は1本。ロックはカーネルが持つので、強制終了や PID の再利用で残らない。
+  # 内側には外側の PID を渡す。外側が TERM / KILL で消えた後の孤児は、通知を消費せず終わる。
   _lockfile="$_state.watch.lock"
-  if command -v lockf >/dev/null 2>&1; then
-    REXCO_WATCH_LOCKED=1 lockf -t 0 "$_lockfile" "$0" --here
-    _rc=$?
-    [ "$_rc" = 75 ] && exit 0   # EX_TEMPFAIL: 既に別の監視が持っている
-    exit "$_rc"
-  elif command -v flock >/dev/null 2>&1; then
-    REXCO_WATCH_LOCKED=1 flock -n "$_lockfile" "$0" --here
-    _rc=$?
-    [ "$_rc" = 1 ] && exit 0
+  _locker=""
+  if command -v lockf >/dev/null 2>&1; then _locker="lockf -t 0"; _busy=75
+  elif command -v flock >/dev/null 2>&1; then _locker="flock -n"; _busy=1; fi
+  if [ -n "$_locker" ]; then
+    _lk=""
+    trap '[ -n "$_lk" ] && { pkill -TERM -P "$_lk" 2>/dev/null; kill "$_lk" 2>/dev/null; }; exit 143' INT TERM
+    REXCO_WATCH_OWNER=$$ REXCO_WATCH_LOCKED=1 $_locker "$_lockfile" "$0" --here &
+    _lk=$!; wait "$_lk"; _rc=$?
+    [ "$_rc" = "$_busy" ] && exit 0   # 既に別の監視が持っている
     exit "$_rc"
   fi
   # lockf も flock も無い環境では、ロック無しで続ける（二重に起こされる可能性がある）
@@ -62,13 +63,16 @@ fi
 _tmp=$(mktemp "${TMPDIR:-/tmp}/rexco-watch.XXXXXX") || exit 1
 _c=""
 trap 'rm -f "$_tmp" "$_tmp.err"' EXIT
-# 子（rexco wait）を待っている間でも、TERM / INT ですぐ子を止めて終わる
-trap '[ -n "$_c" ] && kill "$_c" 2>/dev/null; exit 143' INT TERM
+# 子（rexco wait とその配下）を待っている間でも、TERM / INT ですぐ止めて終わる
+trap '[ -n "$_c" ] && { pkill -TERM -P "$_c" 2>/dev/null; kill "$_c" 2>/dev/null; }; exit 143' INT TERM
+# 外側（hook）が消えていたら、通知を消費する前に黙って終わる
+_orphan() { [ -n "${REXCO_WATCH_OWNER:-}" ] && ! kill -0 "$REXCO_WATCH_OWNER" 2>/dev/null; }
 
 _start=$(date +%s); _fail=0
 while :; do
   "$REXCO" wait "$WAIT" >"$_tmp" 2>"$_tmp.err" &
   _c=$!; wait "$_c"; _c=""
+  _orphan && exit 0
   _out=$(cat "$_tmp")
 
   # 状態を取得できない（Rex との通信失敗など）。黙って終わらず、続くようなら監視不能を知らせる。

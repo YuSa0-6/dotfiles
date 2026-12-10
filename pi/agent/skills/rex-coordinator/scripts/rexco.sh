@@ -71,7 +71,7 @@ probe() {
   STATE=$(printf '%s' "$_rec" | jq -r '.state // "none"')
   UPD=$(printf '%s' "$_rec" | jq -r '.updated_at // ""')
   _kind=$(printf '%s' "$_rec" | jq -r '.kind // ""')
-  _msg=$(printf '%s' "$_rec" | jq -r '.msg // ""')
+  _msg=$(printf '%s' "$_rec" | jq -r '.msg // ""' | tr '\n\r' '  ')   # 詳細が状態行を偽装できないよう1行にする
   _age=$(( $(date +%s) - $(mtime "$_dir/meta") ))
   case "$STATE" in
     working) ST=WORKING; DETAIL=$_msg ;;
