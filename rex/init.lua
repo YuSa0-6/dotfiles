@@ -19,5 +19,5 @@ local leaf_ok, leaf_err = pcall(function()
   dofile(home .. "/.config/rex/plugins/leaf/init.lua").setup({ bin = { home .. "/.local/bin/leaf" } })
 end)
 if not leaf_ok then rex.log("warn", "leaf plugin not loaded: " .. tostring(leaf_err)) end
--- open: document classic
+-- open: idle classic
 -- <<< leaf <<<
