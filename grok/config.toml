@@ -15,18 +15,37 @@ auth = "anonymous"
 
 [ui]
 theme = "grokday"
+permission_mode = "always-approve"
+compact_mode = false
+confirm_before_rewind = false
 
 [models]
-default = "gemini-4-neon"
-default_reasoning_effort = "medium"
-# 要約は裏方なので軽いモデルで足りる。
+default = "grok-4.7[fast=true]"
+default_reasoning_effort = "high"
 session_summary = "gemini-3.8-flash"
-# 旧世代はピッカーから隠すだけ（-m では引き続き指定できる）。hidden_models は glob 不可なので列挙する。
 hidden_models = [
-  "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5",
-  "claude-sonnet-4-6", "claude-sonnet-4-5", "claude-sonnet-4", "claude-haiku-4-5",
-  "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano",
-  "gpt-5.3-codex", "gpt-5.2", "gpt-5.1", "gpt-5-mini",
-  "grok-4.5",
-  "gemini-3.5-flash", "gemini-3.1-pro", "gemini-3-flash", "gemini-2.5-flash",
+    "claude-opus-4-8",
+    "claude-opus-4-7",
+    "claude-opus-4-6",
+    "claude-opus-4-5",
+    "claude-sonnet-4-6",
+    "claude-sonnet-4-5",
+    "claude-sonnet-4",
+    "claude-haiku-4-5",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-5.6-luna",
+    "gpt-5.5",
+    "gpt-5.4",
+    "gpt-5.4-mini",
+    "gpt-5.4-nano",
+    "gpt-5.3-codex",
+    "gpt-5.2",
+    "gpt-5.1",
+    "gpt-5-mini",
+    "grok-4.5",
+    "gemini-3.5-flash",
+    "gemini-3.1-pro",
+    "gemini-3-flash",
+    "gemini-2.5-flash",
 ]
