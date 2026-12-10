@@ -34,7 +34,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/skills/rex-coordinator/scripts/rexco-watch.sh",
+            "command": "w=\"$HOME/.claude/skills/rex-coordinator/scripts/rexco-watch.sh\"; [ -x \"$w\" ] || exit 0; exec \"$w\"",
             "async": true,
             "asyncRewake": true,
             "timeout": 3600
