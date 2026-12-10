@@ -138,5 +138,16 @@ run_here
 mkdir -p "$ST/a"; printf 'block=block:A\n' > "$ST/a/meta"
 run_here; eq "$W_RC" 2 "タスクが 0 件を挟んだ同名の再利用を再通知する"
 
+# 12. 外側がある内側は通知済みを自分で確定せず、外側の確定を待つ（ゾンビや判定後の KILL でも消費しない）
+new_case t12
+printf '== a  DONE  rev=1  (ok)\n' > "$OUT"
+W_OUT=$(REXCO_WATCH_OWNER=$$ REXCO_WATCH_LOCKED=1 REXCO_STATE="$ST" REXCO_BIN="$TMP/stub.sh" STUB_OUT="$OUT" STUB_LOG="$CASE/log" \
+  REXCO_WATCH_WAIT=1 sh "$WATCH" --here 2>/dev/null); W_RC=$?
+eq "$W_RC" 2 "内側は通知を出して exit 2"
+eq "$(cat "$ST.watch.seen" 2>/dev/null)" "" "内側は seen を直接書かない"
+eq "$(cat "$ST.watch.seen.pending" 2>/dev/null)" "a DONE rev=1" "確定待ちの通知を pending に置く"
+run_hook block:P; eq "$W_RC" 2 "外側が確定しなかった通知は、次の hook で再通知される"
+run_hook block:P; eq "$W_RC" 0 "外側が確定した通知は、続けて起こさない"
+
 printf '\nSUMMARY: pass=%s fail=%s\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

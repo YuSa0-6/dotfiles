@@ -50,10 +50,13 @@ if [ "${REXCO_WATCH_LOCKED:-}" != 1 ]; then
   if command -v lockf >/dev/null 2>&1; then _locker="lockf -t 0"; _busy=75
   elif command -v flock >/dev/null 2>&1; then _locker="flock -n"; _busy=1; fi
   if [ -n "$_locker" ]; then
-    _lk=""
+    _lk=""; rm -f "$_seen.pending"   # 前の孤児が残した未確定の通知は捨てる
     trap '[ -n "$_lk" ] && { pkill -TERM -P "$_lk" 2>/dev/null; kill "$_lk" 2>/dev/null; }; exit 143' INT TERM
     REXCO_WATCH_OWNER=$$ REXCO_WATCH_LOCKED=1 $_locker "$_lockfile" "$0" --here &
     _lk=$!; wait "$_lk"; _rc=$?
+    # 内側が出した通知は、生きている外側がここで初めて通知済みにする（外側が消えていれば残らない）
+    if [ "$_rc" = 2 ] && [ -f "$_seen.pending" ]; then mv -f "$_seen.pending" "$_seen"; fi
+    rm -f "$_seen.pending"
     [ "$_rc" = "$_busy" ] && exit 0   # 既に別の監視が持っている
     exit "$_rc"
   fi
@@ -94,7 +97,8 @@ while :; do
   # 別のタスクを片付けても、同じ報告では起こさない。
   if [ -f "$_seen" ]; then _new=$(printf '%s\n' "$_keys" | grep -vxFf "$_seen"); else _new=$_keys; fi
   if [ -n "$_new" ]; then
-    printf '%s\n' "$_keys" > "$_seen"
+    # 外側がある場合は、外側が終了コード 2 を受けてから通知済みにする（孤児が先に消費しない）
+    if [ -n "${REXCO_WATCH_OWNER:-}" ]; then printf '%s\n' "$_keys" > "$_seen.pending"; else printf '%s\n' "$_keys" > "$_seen"; fi
     printf '%s\n' "$_out"
     exit 2
   fi
