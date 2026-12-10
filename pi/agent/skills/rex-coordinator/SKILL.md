@@ -44,7 +44,7 @@ rexco status    # 待たずに表示
 
 各タスクは `== <task>  <状態>  rev=<REV>  (<詳細>)` の行で始まり、`|` で始まる行がサブの報告本文。全タスクが作業中のまま返ってきたら、もう一度 `rexco wait` を呼ぶ。
 
-**Claude Code では `rexco wait` を `run_in_background: true` で呼ぶ。** サブの起動直後にバックグラウンドで `rexco wait` を走らせ、人間との会話は続ける。`wait` が終了すると自動で呼び戻されるので、その出力を読み、DONE などの結果をチャットで報告する。全タスクが作業中のまま返ってきたら、何も言わずに次の `rexco wait` をバックグラウンドで出す。応答を閉じる前に、未回収のタスクがあるなら必ず `rexco wait` を1本走らせておく（走っていないとサブの完了に気づけない）。pi にはこの仕組みがないので、人間の次の発話まで完了を拾えない。
+**Claude Code では完了の通知が自動で来る。** `claude/settings.json` の PostToolUse hook（`async` + `asyncRewake`）が、`rexco spawn` の実行直後に `scripts/rexco-watch.sh` を背景で起動する。このスクリプトは `rexco wait` を繰り返し、DONE / NEEDS_DECISION / BLOCKED / UNREPORTED / EXITED / GONE のどれかが出た時点で状態を出力して終了コード 2 で終わり、コーディネータが呼び戻される。呼び戻されたら、その出力（`Stop hook blocking error` として届く）を読み、結果をチャットで報告して、3〜5 章の手順に進む。全タスクが作業中のままなら監視は黙って続くので、`wait` を出し直さなくてよい。同じリポジトリで監視は1本だけ動く。hook が無い環境（自宅の別 Mac など）では、サブの起動直後に `rexco wait` を `run_in_background: true` で呼ぶと同じ結果になる。応答を閉じる前に、未回収のタスクがあるなら監視が動いているか（`rexco status` と、`.git/rex-coordinator-watch.pid` の pid が生きているか）を確かめる。pi にはこの仕組みがないので、人間の次の発話まで完了を拾えない。
 
 | 状態 | 意味 | 対応 |
 |---|---|---|

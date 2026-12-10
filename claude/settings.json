@@ -27,6 +27,20 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/skills/rex-coordinator/scripts/rexco-watch.sh",
+            "async": true,
+            "asyncRewake": true,
+            "timeout": 3600
+          }
+        ]
+      }
     ]
   },
   "enableWorkflows": true,
