@@ -35,9 +35,9 @@
           {
             "type": "command",
             "command": "w=\"$HOME/.claude/skills/rex-coordinator/scripts/rexco-watch.sh\"; [ -x \"$w\" ] || exit 0; exec \"$w\"",
+            "timeout": 3600,
             "async": true,
-            "asyncRewake": true,
-            "timeout": 3600
+            "asyncRewake": true
           }
         ]
       }
@@ -100,7 +100,7 @@
       "autoCompactWindow": "auto"
     },
     "claude-sonnet-5-5": {
-      "autoCompactWindow": "auto"
+      "autoCompactWindow": 400000
     },
     "claude-haiku-5-5": {
       "autoCompactWindow": "auto"
