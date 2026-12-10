@@ -7,7 +7,6 @@
   "packages": [
     "npm:context-mode",
     "../../workspace/pi-dotfiles",
-    "npm:pi-lens",
     "npm:pi-pstack-adapter",
     "npm:pi-subagents",
     "npm:pi-ask-user"
@@ -31,7 +30,6 @@
     "/Users/yusa/.local/share/opencode-console/cli/pi-extension.js"
   ],
   "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.6.0",
     "{\"source\":\"npm:pi-pstack-adapter\",\"scope\":\"user\"}": "0.13.0",
     "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0"
   }
