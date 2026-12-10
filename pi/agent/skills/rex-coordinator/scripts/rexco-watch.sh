@@ -1,57 +1,104 @@
 #!/bin/sh
 # rexco-watch.sh - サブタスクの完了・質問・停止を待ち、出たら状態を出力して exit 2 で終わる
 # Claude Code の PostToolUse hook（async + asyncRewake）から Bash 呼び出しのたびに起動され、
-# exit 2 でコーディネータを呼び戻す。起動の条件は、カレントに rexco の状態ディレクトリがあること
-# （spawn の書き方に依らない）。無ければ何もせず exit 0。
-# `--here` を付けると、stdin を読まずカレントをそのまま監視する（手動実行・検証用）。
-#   exit 2: 対応が必要なタスクがある、または監視の時間切れ（出力が呼び戻しの本文になる）
-#   exit 0: 監視対象がない、または既に別の監視が動いている
+# exit 2 でコーディネータを呼び戻す。起動の条件は、カレントに rexco の状態ディレクトリがあり、
+# 自分がそのタスクの持ち主（コーディネータ）であること。それ以外は何もせず exit 0。
+# `--here` を付けると、stdin を読まず持ち主の判定もせず、カレントをそのまま監視する（手動実行・検証用）。
+#   exit 2: 対応が必要なタスクがある / 状態を取得できない / 監視の時間切れ（出力が呼び戻しの本文になる）
+#   exit 0: 監視対象がない、持ち主ではない、または既に別の監視が動いている
 set -u
 
 SCRIPT_DIR=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)
-REXCO="$SCRIPT_DIR/rexco.sh"
+REXCO=${REXCO_BIN:-$SCRIPT_DIR/rexco.sh}
 # hook の timeout（3600 秒）で黙って殺される前に、こちらから呼び戻す
 LIMIT=${REXCO_WATCH_LIMIT:-3300}
+WAIT=${REXCO_WATCH_WAIT:-60}     # rexco wait 1 回の長さ（秒）
+FAILS=${REXCO_WATCH_FAILS:-3}    # 状態を取得できない回数がこれに達したら呼び戻す
+RETRY_SLEEP=${REXCO_WATCH_RETRY_SLEEP:-5}
 
-if [ "${1:-}" != "--here" ]; then
+# 2 周目: ロックを握った lockf / flock の配下で、本体が実行される
+_hook=0
+if [ "${REXCO_WATCH_LOCKED:-}" != 1 ] && [ "${1:-}" != "--here" ]; then
+  _hook=1
   _cwd=$(jq -r '.cwd // empty' 2>/dev/null)
   [ -n "$_cwd" ] && cd "$_cwd" 2>/dev/null
 fi
 
-# rexco.sh の STATE_ROOT と同じ決め方（git 内は共通 .git 配下、外はカレント直下）
+# rexco.sh の STATE_ROOT と同じ決め方（REXCO_STATE > git の共通 .git 配下 > カレント直下）
 if _common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   _state="$_common/rex-coordinator"
 else
   _state="$PWD/.rex-coordinator"
 fi
-[ -d "$_state" ] || { rm -f "$_state.watch.seen"; exit 0; }
-
-# 同じ状態ディレクトリを二重に監視しない。ロックは pid で持ち、作成は noclobber で原子的に行う
-# （hook が同時に複数起動しても1本だけが取れる）。持ち主が死んでいれば取り直す。
-_lock="$_state.watch.pid"
-_take() { ( set -C; echo $$ > "$_lock" ) 2>/dev/null; }
-if ! _take; then
-  kill -0 "$(cat "$_lock" 2>/dev/null)" 2>/dev/null && exit 0
-  rm -f "$_lock"; _take || exit 0
-fi
-trap 'rm -f "$_lock"' EXIT INT TERM
-
-# 通知済みの状態（タスク・状態・rev）を覚え、同じものでは呼び戻さない。DONE は finish されるまで残るので、
-# 人間の判断待ちなどで残っていても、以後の Bash 呼び出しのたびに同じ報告で起こされないようにする。
+_state=${REXCO_STATE:-$_state}
 _seen="$_state.watch.seen"
-_start=$(date +%s)
+[ -d "$_state" ] || { rm -f "$_seen"; exit 0; }
+ls -d "$_state"/*/ >/dev/null 2>&1 || exit 0   # タスクが1つも無い
+
+if [ "${REXCO_WATCH_LOCKED:-}" != 1 ]; then
+  # hook の呼び出し元が持ち主でなければ監視しない。サブ自身（REX_BLOCK がタスクの block）や、
+  # 別のコーディネータ（タスクに記録された parent が自分ではない）に通知を取られないようにする。
+  if [ "$_hook" = 1 ] && [ -n "${REX_BLOCK:-}" ]; then
+    cat "$_state"/*/meta 2>/dev/null | grep -qxF "block=$REX_BLOCK" && exit 0
+    _parents=$(cat "$_state"/*/meta 2>/dev/null | sed -n 's/^parent=//p' | grep -v '^$' | sort -u)
+    if [ -n "$_parents" ] && ! printf '%s\n' "$_parents" | grep -qxF "$REX_BLOCK"; then exit 0; fi
+  fi
+  # 状態ディレクトリごとに監視は1本。ロックはカーネルが持つので、強制終了や PID の再利用で残らない。
+  _lockfile="$_state.watch.lock"
+  if command -v lockf >/dev/null 2>&1; then
+    REXCO_WATCH_LOCKED=1 lockf -t 0 "$_lockfile" "$0" --here
+    _rc=$?
+    [ "$_rc" = 75 ] && exit 0   # EX_TEMPFAIL: 既に別の監視が持っている
+    exit "$_rc"
+  elif command -v flock >/dev/null 2>&1; then
+    REXCO_WATCH_LOCKED=1 flock -n "$_lockfile" "$0" --here
+    _rc=$?
+    [ "$_rc" = 1 ] && exit 0
+    exit "$_rc"
+  fi
+  # lockf も flock も無い環境では、ロック無しで続ける（二重に起こされる可能性がある）
+fi
+
+_tmp=$(mktemp "${TMPDIR:-/tmp}/rexco-watch.XXXXXX") || exit 1
+_c=""
+trap 'rm -f "$_tmp" "$_tmp.err"' EXIT
+# 子（rexco wait）を待っている間でも、TERM / INT ですぐ子を止めて終わる
+trap '[ -n "$_c" ] && kill "$_c" 2>/dev/null; exit 143' INT TERM
+
+_start=$(date +%s); _fail=0
 while :; do
-  _out=$("$REXCO" wait 60)
-  # 作業中・起動中・管理外以外の状態（DONE / NEEDS_DECISION / BLOCKED / UNREPORTED / EXITED / GONE など）
-  _act=$(printf '%s\n' "$_out" | grep '^== ' | grep -vE '  (WORKING|STARTING|FOREIGN)  ' | sort)
-  if [ -n "$_act" ] && [ "$_act" != "$(cat "$_seen" 2>/dev/null)" ]; then
-    printf '%s\n' "$_act" > "$_seen"
+  "$REXCO" wait "$WAIT" >"$_tmp" 2>"$_tmp.err" &
+  _c=$!; wait "$_c"; _c=""
+  _out=$(cat "$_tmp")
+
+  # 状態を取得できない（Rex との通信失敗など）。黙って終わらず、続くようなら監視不能を知らせる。
+  if [ -z "$_out" ]; then
+    _fail=$((_fail + 1))
+    if [ "$_fail" -ge "$FAILS" ]; then
+      echo "(rexco wait が ${_fail} 回続けて状態を返さなかった。監視を止める。rexco status を実行して確認する)"
+      cat "$_tmp.err"
+      exit 2
+    fi
+    sleep "$RETRY_SLEEP"; continue
+  fi
+  _fail=0
+
+  # 状態は `== <task>  <STATE>  rev=<REV>  (<詳細>)` の2〜4列目だけを識別に使う（詳細欄は含めない）。
+  # 作業中・起動中・管理外以外（DONE / NEEDS_DECISION / BLOCKED / UNREPORTED / EXITED / GONE など）が対象。
+  _keys=$(printf '%s\n' "$_out" | awk '$1=="==" && $3!="WORKING" && $3!="STARTING" && $3!="FOREIGN" {print $2, $3, $4}' | sort)
+  # 通知済みの（タスク・状態・rev）に無いものが出たときだけ起こす。DONE が finish まで残っても、
+  # 別のタスクを片付けても、同じ報告では起こさない。
+  if [ -f "$_seen" ]; then _new=$(printf '%s\n' "$_keys" | grep -vxFf "$_seen"); else _new=$_keys; fi
+  if [ -n "$_new" ]; then
+    printf '%s\n' "$_keys" > "$_seen"
     printf '%s\n' "$_out"
     exit 2
   fi
+  [ -n "$_keys" ] && printf '%s\n' "$_keys" > "$_seen"
+
   # 作業中のタスクが残っていなければ、待つ相手がいない
-  if ! printf '%s\n' "$_out" | grep -qE '^== .*  (WORKING|STARTING)  '; then
-    [ -n "$_act" ] || rm -f "$_seen"
+  if ! printf '%s\n' "$_out" | awk '$1=="==" && ($3=="WORKING" || $3=="STARTING") {f=1} END{exit !f}'; then
+    [ -n "$_keys" ] || rm -f "$_seen"
     exit 0
   fi
   if [ $(( $(date +%s) - _start )) -ge "$LIMIT" ]; then
@@ -60,5 +107,5 @@ while :; do
     exit 2
   fi
   # 通知済みの状態だけが返ってきたとき、wait が即座に戻って空回りしないようにする
-  [ -n "$_act" ] && sleep 5
+  [ -n "$_keys" ] && sleep 5
 done

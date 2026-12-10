@@ -124,8 +124,9 @@ cmd_wait() {
   _limit=${1:-300}; _start=$(date +%s)
   while :; do
     _out=$(cmd_status)
-    printf '%s\n' "$_out" | grep '^== ' | grep -qvE '  (WORKING|STARTING|FOREIGN)  ' && break
-    printf '%s\n' "$_out" | grep -qE '^== .*  (WORKING|STARTING)  ' || break
+    # 状態は `== <task>  <STATE>  ...` の3列目だけを見る（詳細欄に WORKING などが含まれても誤認しない）
+    printf '%s\n' "$_out" | awk '$1=="==" && $3!="WORKING" && $3!="STARTING" && $3!="FOREIGN" {f=1} END{exit !f}' && break
+    printf '%s\n' "$_out" | awk '$1=="==" && ($3=="WORKING" || $3=="STARTING") {f=1} END{exit !f}' || break
     if [ $(( $(date +%s) - _start )) -ge "$_limit" ]; then echo "(${_limit} 秒待ったが全タスク作業中)"; break; fi
     sleep 5
   done
@@ -198,7 +199,7 @@ cmd_spawn() {
   rm -f "$_dir/result.md" "$_dir/seen"
   _out=$(rex window new "sub-$_task" --focus=false --keep-open -c "$_cwd" --interactive --json -- "$@" "$_dir/brief.md を読み、書かれた指示に従ってください。") || die "rex window new に失敗しました"
   _win=$(printf '%s' "$_out" | jq -r '.window_id'); _blk=$(printf '%s' "$_out" | jq -r '.block_ids[0]')
-  printf 'window=%s\nblock=%s\ncwd=%s\nwt=%s\ncmd=%s\n' "$_win" "$_blk" "$_cwd" "$_wt" "$*" > "$_dir/meta"
+  printf 'window=%s\nblock=%s\ncwd=%s\nwt=%s\ncmd=%s\nparent=%s\n' "$_win" "$_blk" "$_cwd" "$_wt" "$*" "${REX_BLOCK:-}" > "$_dir/meta"
   sleep 3
   if ! alive "$_blk"; then
     echo "rexco: sub-$_task の CLI が起動直後に終了しました:" >&2
