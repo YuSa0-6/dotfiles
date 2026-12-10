@@ -29,10 +29,19 @@ function ghq-fzf() {
 zle -N ghq-fzf
 bindkey '^G' ghq-fzf
 
+# Grok keeps folder trust per folder (a parent entry is not inherited), so record a repo opened via rexp
+function grok-trust() {
+  local f=~/.grok/trusted_folders.toml
+  [[ -d ~/.grok ]] || return 0
+  grep -qF "[folders.\"$1\"]" "$f" 2>/dev/null && return 0
+  printf '\n[folders."%s"]\ntrusted = true\ndecided_at = %s\n' "$1" "$(date +%s)" >> "$f"
+}
+
 # ghq + fzf + rex: pick a repo under ~/workspace and open it as a Rex session named by the repo
 function rexp() {
   local dir
   dir=$(ghq-repos | fzf --query "$1") || return
+  grok-trust "$(ghq root)/$dir"
   rex new "${dir##*/}" -c "$(ghq root)/$dir" --window Terminal
 }
 
