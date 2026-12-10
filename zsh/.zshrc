@@ -21,6 +21,13 @@ function ghq-fzf() {
 zle -N ghq-fzf
 bindkey '^G' ghq-fzf
 
+# ghq + fzf + rex: pick a repo under ~/workspace and open it as a Rex session named by the repo
+function rexp() {
+  local dir
+  dir=$(ghq list | fzf --query "$1") || return
+  rex new "${dir##*/}" -c "$(ghq root)/$dir" --window Terminal
+}
+
 # Added by the Hunk installer (https://hunk.dev)
 export PATH="$HOME/.hunk/bin:$PATH"
 
