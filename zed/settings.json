@@ -4,94 +4,130 @@
 // documentation: https://zed.dev/docs/configuring-zed
 //
 // To see all of Zed's default settings without changing your
-// custom settings, run the `zed: Open Default Settings` command
-// from the command palette
+// custom settings, run `zed: open default settings` from the
+// command palette (cmd-shift-p / ctrl-shift-p)
 {
-  "autosave": "on_focus_change",
-  "edit_predictions": {
-    "provider": "zed"
+  "lsp": {
+    "vtsls": {
+      "settings": {
+        "typescript": {
+          "updateImportsOnFileMove": {
+            "enabled": "always"
+          }
+        },
+        "javascript": {
+          "updateImportsOnFileMove": {
+            "enabled": "always"
+          }
+        }
+      },
+      "enable_lsp_tasks": true
+    }
   },
-  "diff_view_style": "unified",
-  "project_panel": {
-    "dock": "right"
+  "git": {
+    "diff_base": "default_branch"
+  },
+  "disable_ai": false,
+  "icon_theme": {
+    "mode": "light",
+    "light": "Catppuccin Mocha",
+    "dark": "Zed (Default)"
+  },
+  "cli_default_open_behavior": "existing_window",
+  "diff_view_style": "split",
+  "agent_servers": {
+    "pi-acp": {
+      "default_config_options": {
+        "thought_level": "high",
+        "model": "openai-codex/gpt-5.6-terra"
+      },
+      "type": "registry"
+    },
+    "codex-acp": {
+      "default_config_options": {
+        "mode": "agent-full-access",
+        "model": "gpt-5.6-luna",
+        "reasoning_effort": "medium",
+        "fast-mode": true
+      },
+      "type": "registry"
+    },
+    "devin": {
+      "type": "registry"
+    },
+    "github-copilot-cli": {
+      "default_config_options": {
+        "agent": "",
+        "mode": "https://agentclientprotocol.com/protocol/session-modes#autopilot"
+      },
+      "type": "registry"
+    },
+    "claude-acp": {
+      "favorite_config_option_values": {
+        "effort": [
+          "medium"
+        ],
+        "mode": [
+          "auto"
+        ],
+        "model": [
+          "sonnet"
+        ]
+      },
+      "default_config_options": {
+        "agent": "researcher",
+        "fast": true,
+        "effort": "max",
+        "model": "opus[1m]",
+        "mode": "bypassPermissions"
+      },
+      "type": "registry"
+    }
   },
   "outline_panel": {
     "dock": "right"
   },
   "collaboration_panel": {
+    "dock": "right"
+  },
+  "agent": {
+    "sidebar_side": "left",
+    "auto_compact": {
+      "threshold": "80%"
+    },
+    "terminal_init_command": "claude --worktree",
+    "play_sound_when_agent_done": "always",
+    "notify_when_agent_waiting": "all_screens",
+    "dock": "left",
+    "favorite_models": [],
+    "model_parameters": []
+  },
+  "git_panel": {
+    "group_by": "status",
+    "tree_view": true,
+    "dock": "right"
+  },
+  "context_servers": {
+    "mcp-server-notion": {
+      "enabled": true,
+      "remote": false,
+      "settings": {}
+    },
+    "mcp-server-github": {
+      "enabled": true,
+      "remote": false,
+      "settings": {}
+    }
+  },
+  "project_panel": {
     "button": false,
     "dock": "right"
   },
-  "git_panel": {
-    "dock": "right"
-  },
-  "agent_servers": {
-    "pi-acp": {
-      "default_config_options": {
-        "thought_level": "xhigh"
-      },
-      "type": "registry"
-    },
-    "cursor": {
-      "type": "registry"
-    },
-    "codex-acp": {
-      "default_config_options": {
-        "fast-mode": true,
-        "reasoning_effort": "medium",
-        "mode": "agent-full-access"
-      },
-      "type": "registry"
-    },
-    "claude-acp": {
-      "type": "registry",
-      "favorite_config_option_values": {
-        "mode": [
-          "auto"
-        ]
-      }
-    }
-  },
-  "icon_theme": {
-    "mode": "dark",
-    "light": "Catppuccin Mocha",
-    "dark": "Catppuccin Mocha"
-  },
-  "context_servers": {
-    "browser-tools-context-server": {
-      "enabled": true,
-      "settings": {}
-    },
-    "mcp-server-context7": {
-      "enabled": true,
-      "settings": {
-        "default_minimum_tokens": "10000"
-      }
-    }
-  },
-  "agent": {
-    "tool_permissions": {
-      "default": "allow"
-    },
-    "dock": "left",
-    "use_modifier_to_send": true,
-    "play_sound_when_agent_done": "always",
-    "single_file_review": false,
-    "default_profile": "write",
-    "default_model": {
-      "provider": "copilot_chat",
-      "model": "gpt-4.1"
-    }
-  },
-  "auto_update_extensions": {
-    "vscode-monokai-charcoal": true
-  },
-  "vim_mode": true,
   "ui_font_size": 16,
-  "buffer_font_size": 16,
+  "buffer_font_size": 15,
   "theme": {
-    "mode": "dark",
-    "light": "Catppuccin Espresso (Blur)",
-    "dark": "Catppuccin Espresso (Blur) [Light]"
-  }
+    "mode": "light",
+    "light": "Catppuccin Latte (Blur) [Heavy]",
+    "dark": "Everforest Dark Hard (blur)",
+  },
 }
