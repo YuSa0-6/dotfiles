@@ -11,7 +11,9 @@ description: Rex の1セッション内で、対話型 Coding CLI（pi / claude�
 
 - サブへの入力、Window のクローズ、worktree の削除を `rex send` / `rex window close` / `git worktree remove` で直接行わない。人間との競合検査と冪等な片付けは `rexco` の中にある。
 - 常駐プロセス、`rex events`、Lua の `rex.on` による Push は使わない。回収は自分のターン内の `rexco wait` で行う。
-- 検証済みの CLI は pi と claude。codex は状態通知を出さないので、権限待ちや停止を検知できない。
+- 状態監視の対象は pi と claude。codex は状態通知を出さないので、権限待ちや停止を検知できない。
+- `send` / `nudge` の自動送信は、この版の `spawn` で起動した Pi の対話モードだけに対応する。受領拡張が未導入の Pi、Claude、その他の CLI では入力せず終了コード 6 を返す。既存の Claude 向け自動 `send` / `nudge` は使えない。対応外のタスクは人間にサブ Window での対応を依頼する。
+- Pi の端末入力を一度でも検知した後は、その起動中は入力欄が空でも自動送信を拒否する。人間の直接介入後の競合を避けるため、タスクの扱いを人間に確認する。
 
 ## 1. 起動
 
@@ -42,7 +44,7 @@ rexco wait      # 対応が必要なタスクが出るか 300 秒経つまで待
 rexco status    # 待たずに表示
 ```
 
-各タスクは `== <task>  <状態>  rev=<REV>  (<詳細>)` の行で始まり、`|` で始まる行がサブの報告本文。全タスクが作業中のまま返ってきたら、もう一度 `rexco wait` を呼ぶ。
+各タスクは `== <task>  <状態>  rev=<REV>  (<詳細>)` の行で始まり、`|` で始まる行がサブの報告本文。全タスクが作業中のまま返ってきたら、もう一度 `rexco wait` を呼ぶ。詳細が「受理不明」なら、状態が DONE であっても回収・再送せず、3 章の終了コード 5 に従う。
 
 **Claude Code では完了の通知が自動で来る。** `claude/settings.json` の PostToolUse hook（`async` + `asyncRewake`）が、Bash を実行するたびに `scripts/rexco-watch.sh` を起動する。カレントに `rexco` の状態ディレクトリ（`.git/rex-coordinator`）があり、呼び出し元がそのタスクの持ち主（`spawn` したペイン）である間だけ動く。サブ自身や別のコーディネータの Bash では動かない。`spawn` の書き方（変数経由など）には依らない。監視は `rexco wait` を繰り返し、DONE / NEEDS_DECISION / BLOCKED / UNREPORTED / EXITED / GONE のどれかが出た時点で状態を出力して終了コード 2 で終わり、コーディネータが呼び戻される。呼び戻されたら、その出力（`Stop hook blocking error` として届く）を読み、結果をチャットで報告して、3〜5 章の手順に進む。全タスクが作業中のままなら監視は黙って続く。通知済みの（タスク・状態・rev）の組が続いている間は再び起こさない（タスクが一度消えると履歴も消える。DONE が `finish` まで残っても、別のタスクを片付けても、詳細欄が変わっても繰り返さない）。監視は状態ディレクトリごとに1本で、ロックはカーネルが持つ（`lockf`）ので強制終了でも残らない。状態を取得できない失敗が続いたときは、黙って終わらず「監視を止める」旨を出力して呼び戻す。約 55 分で打ち切るときも同様で、その場合は `rexco wait` を `run_in_background: true` で呼び直す。hook が無い環境（自宅の別 Mac など）でも、サブの起動直後に `rexco wait` を `run_in_background: true` で呼べば同じ結果になる。pi にはこの仕組みがないので、人間の次の発話まで完了を拾えない。
 
@@ -64,13 +66,14 @@ rexco status    # 待たずに表示
    ```sh
    rexco send <task> <rev> "回答: <選んだ選択肢と補足>"
    ```
-3. 終了コード 3（STALE）と 4（DRAFT）は送信されていない。人間がサブ Window で先に対応した、または入力途中という意味なので、再送しない。`rexco status` を取り直してその状態に従い、DRAFT は人間に伝える。
-4. `rexco wait` に戻る。回答中に別のサブが NEEDS_DECISION になっていたら、次の `questionnaire` を出す。
+3. 成功は Pi が同じ返信 ID と本文を受け取ったことを示す。モデルの理解や作業完了は示さない。終了コード 3 は状態の変化または Pi が処理中、4 は下書きありまたは入力欄の状態が不明で、いずれも送信していない。コード 6 は受領経路がなく、入力していない。人間に状況を伝え、勝手に再送しない。
+4. 終了コード 5 は受理不明。受領前に止まった場合と、受け取った後に確認が失われた場合を区別できない。`status` は元の判断を表示し続け、送信と再起動を拒否する。再質問・再送せず、`peek` と結果を人間に見せて扱いを決めてもらう。保全した元の報告はタスク状態ディレクトリの `pending/result.md` にある。`finish --abort` はこの記録も消すため、人間の明示的な判断なしに実行しない。
+5. それ以外は `rexco wait` に戻る。回答中に別のサブが NEEDS_DECISION になっていたら、次の `questionnaire` を出す。`status` に「受理不明」とある判断は再質問しない。
 
 ## 4. 異常系
 
 - **BLOCKED**: 詳細（承認を求められている操作）を `questionnaire` で人間に見せる。承認なら `rexco key <task> <rev> enter`、拒否なら `rexco key <task> <rev> escape`。人間の回答なしに承認しない。
-- **UNREPORTED**: `rexco peek <task>` で画面を確認する。質問や完了報告が画面に出ているだけなら `rexco nudge <task> <rev>` を1回送る。それでも UNREPORTED なら、画面の内容を人間に伝えて指示を仰ぐ。
+- **UNREPORTED**: `rexco peek <task>` で画面を確認する。質問や完了報告が画面に出ているだけなら、対応 Pi には `rexco nudge <task> <rev>` を1回送れる。受理不明なら再送せず、対応外なら入力せず、人間に伝える。それでも UNREPORTED なら、画面の内容を人間に伝えて指示を仰ぐ。
 - **EXITED / GONE**: EXITED は `rexco peek <task>` で最後の画面を確認する。続けるなら同じ依頼で再起動する（worktree とブランチは引き継がれる）。2回続けて落ちたら人間に報告する。
   ```sh
   rexco spawn [--wt] <task> -- <cli...> </dev/null

@@ -279,20 +279,24 @@ rc=0; run_rexco send t-send "wrongrev" "1" >/dev/null 2>&1 || rc=$?
 assert_eq "$rc" "3" "I-3 send with wrong rev exits 3 (STALE)"
 assert_eq "$(wc -l < "$MOCK_STATE/calls.log" | tr -d ' ')" "0" "I-3 STALE makes zero rex send calls"
 
-# DRAFT: 入力欄に人間が打った文字がある -> EXIT=4 かつ rex send 未呼出
-printf '本文\n────────────────────\n❯ 打ちかけの文章\n────────────────────\nfooter\n' > "$MOCK_STATE/cap_b20.txt"
+# 未対応 CLI は TUI に何も送らず、元の報告を残す。
 rc=0; run_rexco send t-send "$REV20" "1" >/dev/null 2>&1 || rc=$?
-assert_eq "$rc" "4" "I-3 send with human draft exits 4 (DRAFT)"
-assert_eq "$(wc -l < "$MOCK_STATE/calls.log" | tr -d ' ')" "0" "I-3 DRAFT makes zero rex send calls"
+assert_eq "$rc" "6" "I-3 unsupported receiver exits 6"
+assert_eq "$(wc -l < "$MOCK_STATE/calls.log" | tr -d ' ')" "0" "I-3 unsupported receiver makes zero rex input calls"
+assert_eq "$(test -f "$STATE_ROOT/t-send/result.md" && echo yes || echo no)" "yes" "I-3 unsupported receiver preserves report"
+rc=0; run_rexco nudge t-send "$REV20" >/dev/null 2>&1 || rc=$?
+assert_eq "$rc" "6" "I-3 nudge fails closed without receiver"
 
-# 薄字サジェストのみ（ANSI dim: ESC[2m...ESC[0m）-> 下書き扱いせず送信成功
-ESC=$(printf '\033')
-printf '本文\n────────────────────\n❯ %s[2mgit diff を見せて%s[0m\n────────────────────\nfooter\n' "$ESC" "$ESC" > "$MOCK_STATE/cap_b20.txt"
-rc=0; run_rexco send t-send "$REV20" "1" >/dev/null 2>&1 || rc=$?
-assert_eq "$rc" "0" "I-3 send ignores dim suggestion and succeeds"
-assert_contains "$(cat "$MOCK_STATE/calls.log")" "send b20 1" "I-3 rex send called"
-assert_contains "$(cat "$MOCK_STATE/calls.log")" "send_key b20 enter" "I-3 rex send-key enter called"
-assert_eq "$(test -f "$STATE_ROOT/t-send/result.prev" && echo yes || echo no)" "yes" "I-3 result.md moved to result.prev"
+mkdir "$STATE_ROOT/t-send/pending"
+PENDING_STATUS=$(run_rexco status)
+assert_contains "$PENDING_STATUS" "t-send  NEEDS_DECISION  rev=-" "I-3 interrupted pending setup retains decision"
+assert_contains "$PENDING_STATUS" "Q: ok?" "I-3 interrupted pending setup displays original report"
+assert_contains "$PENDING_STATUS" "受理不明" "I-3 interrupted pending setup remains unknown"
+printf 'DONE\n%s\n' "$REV20" > "$STATE_ROOT/t-send/pending/state"
+rc=0; run_rexco finish t-send >/dev/null 2>&1 || rc=$?
+assert_eq "$rc" "5" "I-3 finish refuses an unresolved send from DONE"
+rm "$STATE_ROOT/t-send/pending/state"
+rmdir "$STATE_ROOT/t-send/pending"
 
 # key: BLOCKED + 一致 REV のみ許可
 make_task t-key w21 b21; set_window sub-t-key w21 b21

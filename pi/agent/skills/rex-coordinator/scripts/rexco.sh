@@ -10,6 +10,7 @@
 #   interrupt TASK                       作業中のサブを escape で中断する
 #   finish [--merge|--discard] [--abort] TASK   Window・worktree・ブランチ・状態を片付ける
 set -u
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 die() { echo "rexco: $*" >&2; exit "${RC:-1}"; }
 for c in rex jq git; do command -v "$c" >/dev/null 2>&1 || die "$c が必要です"; done
@@ -43,20 +44,23 @@ find_block() {
 alive() { [ "$(rex block call -b "$1" process 2>/dev/null | jq -r 'if .child then 1 else 0 end' 2>/dev/null)" = 1 ]; }
 record() { rex block call -b "$1" program_status 2>/dev/null | jq -c '(.records // []) | (map(select((.id // "") == ""))[0] // .[0] // {})' 2>/dev/null; }
 
-# 入力欄（最後の2本の罫線の間）に人間が打った未送信の文字。薄字のサジェストは除く。
-draft_text() {
-  _esc=$(printf '\033'); _nbsp=$(printf '\302\240')
-  rex capture -b "$1" --trim --format=vt 2>/dev/null |
-    sed -e "s/${_esc}\[\(0;\)\{0,1\}2m[^${_esc}]*${_esc}\[[0-9;]*m//g" -e "s/${_esc}\[[0-9;?]*[A-Za-z]//g" -e "s/${_nbsp}/ /g" |
-    awk 'index($0,"──────────")==1{prev=cur; cur=""; next} {cur=cur $0 "\n"} END{printf "%s", prev}' |
-    sed -e 's/^❯ *//' -e 's/^> *//' -e 's/[[:space:]]*$//' | grep -v '^$' | head -n 3
-}
-
 # TASK -> ST DETAIL REV WIN BLK STATE UPD
 probe() {
   find_block "$1"
   _dir="$STATE_ROOT/$1"; _res="$_dir/result.md"; DETAIL=""; REV="-"; STATE=""; UPD=""
   _head=""; [ -f "$_res" ] && _head=$(sed -n '1{s/[[:space:]]*$//;p;}' "$_res")
+  if [ -d "$_dir/pending" ]; then
+    ST=$(sed -n 1p "$_dir/pending/state" 2>/dev/null); REV=$(sed -n 2p "$_dir/pending/state" 2>/dev/null)
+    case "$ST" in NEEDS_DECISION|DONE|UNREPORTED) ;; *)
+      _report="$_dir/result.md"
+      [ ! -f "$_dir/pending/result.md" ] || _report="$_dir/pending/result.md"
+      [ -f "$_report" ] || _report="$_dir/result.prev"
+      ST=$(sed -n 1p "$_report" 2>/dev/null)
+      case "$ST" in NEEDS_DECISION|DONE) ;; *) ST=UNREPORTED ;; esac ;;
+    esac
+    [ -n "$REV" ] || REV="-"
+    DETAIL="送信の受理不明。再送せず確認してください"; return 0
+  fi
   if [ -z "$BLK" ]; then
     if [ "$_head" = DONE ]; then ST=DONE; DETAIL="Window なし"; else ST=GONE; DETAIL="Window なし result=${_head:-none}"; fi
     return 0
@@ -105,7 +109,12 @@ cmd_status() {
     probe "$_t"; _known="$_known $(meta "$_t" block)"
     echo "== $_t  $ST  rev=$REV${DETAIL:+  ($DETAIL)}"
     echo "   block=${BLK:--} window=${WIN:--} cwd=$(meta "$_t" cwd)"
-    case "$ST" in DONE|NEEDS_DECISION) sed -e '1d' -e 's/^/   | /' "$STATE_ROOT/$_t/result.md" ;; esac
+    case "$ST" in DONE|NEEDS_DECISION)
+      _report="$STATE_ROOT/$_t/result.md"
+      [ ! -f "$STATE_ROOT/$_t/pending/result.md" ] || _report="$STATE_ROOT/$_t/pending/result.md"
+      if [ ! -f "$_report" ] && [ -d "$STATE_ROOT/$_t/pending" ]; then _report="$STATE_ROOT/$_t/result.prev"; fi
+      [ ! -f "$_report" ] || sed -e '1d' -e 's/^/   | /' "$_report" ;;
+    esac
   done
   printf '%s' "$WJSON" | jq -r '.windows[] | select(.label | startswith("sub-")) | "\(.label)\t\(.window_id)\t\([.layers[].blocks[].block_id] | join(" "))"' |
     while IFS="$(printf '\t')" read -r _l _w _bs; do
@@ -181,6 +190,7 @@ cmd_spawn() {
   [ "${1:-}" = -- ] && shift
   [ $# -ge 1 ] || die "usage: rexco.sh spawn [--wt] TASK -- CLI [ARGS...] <<'EOF' ... EOF"
   _dir="$STATE_ROOT/$_task"; _body=""
+  [ ! -d "$_dir/pending" ] || RC=5 die "UNKNOWN: $_task の受理が未確認です。再起動せず確認してください"
   [ -t 0 ] || _body=$(cat)
   load_windows
   if [ -d "$_dir" ]; then
@@ -196,7 +206,10 @@ cmd_spawn() {
   _cwd=$PWD
   if [ "$_wt" = 1 ]; then ensure_worktree "$_task"; _cwd=$WT; fi
   write_brief "$_task" "$_cwd" "$_wt"
-  rm -f "$_dir/result.md" "$_dir/seen"
+  rm -f "$_dir/result.md" "$_dir/seen" "$_dir/receipt-endpoint.json"
+  case "$(basename "$1")" in
+    pi) set -- env "REXCO_RECEIPT_DIR=$_dir" "$@" -e "$SCRIPT_DIR/receipt.ts" ;;
+  esac
   _out=$(rex window new "sub-$_task" --focus=false --keep-open -c "$_cwd" --interactive --json -- "$@" "$_dir/brief.md を読み、書かれた指示に従ってください。") || die "rex window new に失敗しました"
   _win=$(printf '%s' "$_out" | jq -r '.window_id'); _blk=$(printf '%s' "$_out" | jq -r '.block_ids[0]')
   printf 'window=%s\nblock=%s\ncwd=%s\nwt=%s\ncmd=%s\nparent=%s\n' "$_win" "$_blk" "$_cwd" "$_wt" "$*" "${REX_BLOCK:-}" > "$_dir/meta"
@@ -221,17 +234,21 @@ send_line() { # TASK REV TEXT -> 送信して受理を確認
   need_managed "$_task"
   [ "$REV" = "$_rev" ] || RC=3 die "STALE: $_task の状況が変わりました (state=$ST rev=$REV)。送信していません。status を取り直してください"
   case "$ST" in NEEDS_DECISION|UNREPORTED|DONE) ;; *) RC=3 die "STALE: $_task は入力待ちではありません (state=$ST)。送信していません" ;; esac
-  _draft=$(draft_text "$BLK")
-  [ -z "$_draft" ] || RC=4 die "DRAFT: $_task の入力欄に未送信の文字があります。送信していません: $_draft"
-  _dir="$STATE_ROOT/$_task"; [ -f "$_dir/result.md" ] && mv -f "$_dir/result.md" "$_dir/result.prev"; rm -f "$_dir/seen"
-  rex send -b "$BLK" "$_text" && rex send-key -b "$BLK" enter || die "送信に失敗しました"
-  _i=0
-  while [ "$_i" -lt 10 ]; do
-    _r=$(record "$BLK"); _s=$(printf '%s' "$_r" | jq -r '.state // "none"'); _u=$(printf '%s' "$_r" | jq -r '.updated_at // ""')
-    if [ "$_s" = working ] || [ "$_u" != "$UPD" ]; then echo "sent $_task"; return 0; fi
-    sleep 1; _i=$((_i + 1))
-  done
-  echo "sent $_task (受理を確認できません。peek で確認してください)"
+  _dir="$STATE_ROOT/$_task"
+  command -v python3 >/dev/null 2>&1 || RC=6 die "UNSUPPORTED: python3 が必要です。入力していません"
+  [ -f "$_dir/receipt-endpoint.json" ] || RC=6 die "UNSUPPORTED: $_task に Pi の受領経路がありません。入力していません"
+  mkdir "$_dir/pending" 2>/dev/null || RC=5 die "UNKNOWN: $_task は送信中または受理不明です。再送しないでください"
+  printf '%s\n%s\n' "$ST" "$REV" > "$_dir/pending/state" || { rm -f "$_dir/pending/state"; rmdir "$_dir/pending"; RC=6 die "送信状態を保存できません。入力していません"; }
+  if [ -f "$_dir/result.md" ]; then mv "$_dir/result.md" "$_dir/pending/result.md" || RC=5 die "報告を保全できません"; fi
+  _rc=0; python3 "$SCRIPT_DIR/receipt-client.py" "$_dir" "$_text" || _rc=$?
+  case "$_rc" in
+    0) if [ -f "$_dir/pending/result.md" ]; then cp -f "$_dir/pending/result.md" "$_dir/result.prev" || RC=5 die "受領済みですが報告を退避できません。再送しないでください"; fi
+       rm -f "$_dir/seen" "$_dir/pending/state" "$_dir/pending/result.md"; rmdir "$_dir/pending" || RC=5 die "受領済みですが送信状態を片付けられません。再送しないでください"; echo "sent $_task" ;;
+    3|4|6) if [ -f "$_dir/pending/result.md" ] && [ ! -e "$_dir/result.md" ]; then mv "$_dir/pending/result.md" "$_dir/result.md"; fi
+       if [ -f "$_dir/pending/result.md" ]; then RC=5 die "報告が更新されたため確認が必要です"; fi
+       rm -f "$_dir/pending/state"; rmdir "$_dir/pending"; exit "$_rc" ;;
+    *) exit 5 ;;
+  esac
 }
 
 cmd_send() { [ $# -ge 3 ] || die "usage: rexco.sh send TASK REV TEXT..."; _t=$1; _r=$2; shift 2; send_line "$_t" "$_r" "$*"; }
@@ -253,6 +270,7 @@ cmd_finish() {
   _mode=keep; _abort=0
   while :; do case "${1:-}" in --merge) _mode=merge ;; --discard) _mode=discard ;; --abort) _abort=1 ;; *) break ;; esac; shift; done
   _task=${1:-}; need_task "$_task"
+  if [ -d "$STATE_ROOT/$_task/pending" ] && [ "$_abort" != 1 ]; then RC=5 die "UNKNOWN: $_task の受理が未確認です。片付けず人間に確認してください"; fi
   load_windows; WIN=""; BLK=""; ST=NONE
   if [ -d "$STATE_ROOT/$_task" ]; then
     probe "$_task"
