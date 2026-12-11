@@ -10,7 +10,8 @@
     "npm:pi-pstack-adapter",
     "npm:pi-subagents",
     "npm:pi-ask-user",
-    "npm:pi-mcp-adapter"
+    "npm:pi-mcp-adapter",
+    "npm:pi-web-access@0.48.0"
   ],
   "collapseChangelog": true,
   "selfUpdateCommand": "mise upgrade aqua:earendil-works/pi",
