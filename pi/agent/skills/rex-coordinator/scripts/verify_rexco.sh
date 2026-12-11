@@ -279,7 +279,6 @@ rc=0; run_rexco send t-send "wrongrev" "1" >/dev/null 2>&1 || rc=$?
 assert_eq "$rc" "3" "I-3 send with wrong rev exits 3 (STALE)"
 assert_eq "$(wc -l < "$MOCK_STATE/calls.log" | tr -d ' ')" "0" "I-3 STALE makes zero rex send calls"
 
-# 未対応 CLI は TUI に何も送らず、元の報告を残す。
 rc=0; run_rexco send t-send "$REV20" "1" >/dev/null 2>&1 || rc=$?
 assert_eq "$rc" "6" "I-3 unsupported receiver exits 6"
 assert_eq "$(wc -l < "$MOCK_STATE/calls.log" | tr -d ' ')" "0" "I-3 unsupported receiver makes zero rex input calls"

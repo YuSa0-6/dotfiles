@@ -39,7 +39,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_shutdown", () => {
     server?.close();
-    try { unlinkSync(endpoint); } catch { /* The endpoint may already be gone. */ }
+    try { unlinkSync(endpoint); } catch {}
   });
 
   function receive(socket: Socket, ctx: ExtensionContext) {
