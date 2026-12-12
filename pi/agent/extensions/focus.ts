@@ -2,7 +2,7 @@
  * Focus view: Claude Code の `/focus` に近い表示にする。
  *
  * - hideThinkingBlock 時の "Thinking..." ラベルを消し、thinking を完全に非表示にする
- * - 折りたたみ時は codemode を非表示にし、他のツールは呼び出しの 1 行目だけにする
+ * - 折りたたみ時は codemode を隠し、連続する bash は件数、他のツールは呼び出しの 1 行目だけを表示する
  *   ctrl+o (app.tools.expand) で展開すると各ツール本来の表示に戻る
  *
  * extension のツールは描画関数を外から差し替えられないため、
@@ -12,8 +12,11 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
-import { Container } from "@earendil-works/pi-tui";
+import { AssistantMessageComponent, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import { Container, truncateToWidth } from "@earendil-works/pi-tui";
+
+type ShellGroup = { count: number; failed: number; running: number };
+const shellGroups = new WeakMap<ToolExecutionComponent, ShellGroup | null>();
 
 class FirstLine extends Container {
 	constructor(readonly inner: any) {
@@ -37,10 +40,24 @@ function patchToolRendering() {
 	if (!proto || state.patched) return;
 	state.patched = true;
 
+	// 履歴の再描画や展開でも件数がずれないよう、実行イベントではなく表示順でまとめる。
+	const renderContainer = Container.prototype.render;
+	Container.prototype.render = function (width: number) {
+		if (state.focus && this.constructor === Container) groupShellCommands(this.children, width);
+		return renderContainer.call(this, width);
+	};
+
 	// 呼び出しだけを隠すと背景と余白が残るため、行全体を描画しない
 	const origRender = proto.render;
 	proto.render = function (width: number) {
-		if (state.focus && !this.expanded && this.toolName === "codemode") return [];
+		if (state.focus && !this.expanded) {
+			if (this.toolName === "codemode") return [];
+			if (this.toolName === "bash") {
+				const group = shellGroups.get(this);
+				if (group === null) return [];
+				if (group) return renderShellSummary(group, width);
+			}
+		}
 		return origRender.call(this, width);
 	};
 
@@ -76,6 +93,38 @@ function patchToolRendering() {
 		if (!state.focus || this.expanded) return origFormat.call(this);
 		return origFormat.call(this).split("\n")[0];
 	};
+}
+
+function groupShellCommands(children: Container["children"], width: number) {
+	let group: ShellGroup | undefined;
+	for (const child of children) {
+		if (child instanceof ToolExecutionComponent) {
+			const tool = child as any;
+			if (!tool.expanded && tool.toolName === "codemode") continue;
+			if (!tool.expanded && tool.toolName === "bash") {
+				if (group) {
+					shellGroups.set(child, null);
+				} else {
+					group = { count: 0, failed: 0, running: 0 };
+					shellGroups.set(child, group);
+				}
+				group.count++;
+				if (tool.isPartial) group.running++;
+				else if (tool.result?.isError) group.failed++;
+				continue;
+			}
+		}
+		// ツール呼び出しだけの応答や非表示の thinking は会話の区切りにしない。
+		if (group && child instanceof AssistantMessageComponent && child.render(width).length === 0) continue;
+		group = undefined;
+	}
+}
+
+function renderShellSummary({ count, failed, running }: ShellGroup, width: number) {
+	const activity = running ? "Running" : "Ran";
+	const summary = `${activity} ${count} shell command${count === 1 ? "" : "s"}`;
+	const status = failed ? ` (${failed} failed)` : "";
+	return ["", truncateToWidth(`  ${summary}${status}`, width)];
 }
 
 export default function (pi: ExtensionAPI) {
