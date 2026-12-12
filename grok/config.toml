@@ -20,8 +20,8 @@ compact_mode = false
 confirm_before_rewind = false
 
 [models]
-default = "grok-4.7[fast=true]"
-default_reasoning_effort = "high"
+default = "gemini-4-neon"
+default_reasoning_effort = "medium"
 session_summary = "gemini-3.8-flash"
 hidden_models = [
     "claude-opus-4-8",

@@ -19,7 +19,7 @@ local leaf_ok, leaf_err = pcall(function()
   dofile(home .. "/.config/rex/plugins/leaf/init.lua").setup({ bin = { home .. "/.local/bin/leaf" } })
 end)
 if not leaf_ok then rex.log("warn", "leaf plugin not loaded: " .. tostring(leaf_err)) end
--- open: idle classic
+-- open: document classic
 -- <<< leaf <<<
 
 -- cmd+enter は Coding CLI のチャット送信に使う（既定の pane.split.auto を外す）
