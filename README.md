@@ -5,7 +5,7 @@
 管理対象：
 
 - Claude Codeの設定・テーマ・pstackの役割ごとのモデル設定（`rules/pstack-models.md`）
-- piの設定（`pi/agent/settings.json`は存在時に`~/workspace/pi-dotfiles`も読み込む）
+- piの設定
 - Grok CLI（`config.toml`）
 - Rex（`init.lua`）
 - Paseo（`config.json`のプロバイダー定義・プロファイル・共通の指示。認証情報は除外）
