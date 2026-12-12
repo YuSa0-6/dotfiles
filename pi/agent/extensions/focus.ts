@@ -2,7 +2,7 @@
  * Focus view: Claude Code の `/focus` に近い表示にする。
  *
  * - hideThinkingBlock 時の "Thinking..." ラベルを消し、thinking を完全に非表示にする
- * - すべてのツール (組み込み・extension・MCP) を、折りたたみ時は呼び出しの 1 行目だけにする
+ * - 折りたたみ時は codemode を非表示にし、他のツールは呼び出しの 1 行目だけにする
  *   ctrl+o (app.tools.expand) で展開すると各ツール本来の表示に戻る
  *
  * extension のツールは描画関数を外から差し替えられないため、
@@ -36,6 +36,13 @@ function patchToolRendering() {
 	const proto = (ToolExecutionComponent as any)?.prototype;
 	if (!proto || state.patched) return;
 	state.patched = true;
+
+	// 呼び出しだけを隠すと背景と余白が残るため、行全体を描画しない
+	const origRender = proto.render;
+	proto.render = function (width: number) {
+		if (state.focus && !this.expanded && this.toolName === "codemode") return [];
+		return origRender.call(this, width);
+	};
 
 	// renderer は context.lastComponent を自分の返した component として再利用するので、差し替えた component は渡さない
 	const origContext = proto.getRenderContext;
