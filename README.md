@@ -5,7 +5,8 @@
 管理対象：
 
 - Claude Codeの設定・テーマ
-- piの設定
+- piの設定（`pi/agent/settings.json`は存在時に`~/workspace/pi-dotfiles`も読み込む）
+- Grok CLI（`config.toml`）
 - Rex（`init.lua`）
 - Zed（`settings.json`・`keymap.json`・`AGENTS.md`。会話履歴・埋め込み・プロンプトは除外）
 - Antigravity CLI（agyの`settings.json`。会話履歴・プラグインの状態は除外）
