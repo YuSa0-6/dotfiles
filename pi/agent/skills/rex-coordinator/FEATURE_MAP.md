@@ -1,6 +1,6 @@
 # Rex Parallel Coordinator — Feature Map
 
-1つの Rex Session 内で、人間は Window 1（コーディネータ）だけと対話しながら、Window 2..N の対話型 Coding CLI を並列統括するための構成と検証マトリクス。
+Rex セッション内で対話型 Coding CLI を並列に動かすための構成と検証範囲。状態を見て次に何をするかは [SKILL.md](SKILL.md)、設計前提と調査結果は [ORCHESTRATION.md](ORCHESTRATION.md) を参照する。
 
 ## 1. コンポーネント構成
 
@@ -11,7 +11,7 @@
 | `pi/agent/extensions/focus.ts` | Thinking 非表示・ツール折りたたみ表示（`/focus`） | `~/.pi/agent/extensions/focus.ts` |
 | `pi/agent/skills/rex-coordinator/SKILL.md` | コーディネータ運用規約（起動・監視・意思決定・異常系・回収・再開） | `~/.pi/agent/skills/rex-coordinator/SKILL.md` |
 | `pi/agent/skills/rex-coordinator/scripts/rexco.sh` | 状態検知・楽観ロック送信・worktree 冪等管理を行う POSIX `sh` ヘルパー | 同スキル配下 |
-| `pi/agent/skills/rex-coordinator/scripts/rexco-watch.sh` | `rexco wait` を繰り返し、対応が必要な状態が出たら出力して終了コード 2 で終わる。Claude Code の PostToolUse hook（`asyncRewake`）から Bash のたびに起動され、状態ディレクトリがあるときだけ監視してコーディネータを自動で呼び戻す。通知済みの状態は繰り返さず、約 55 分で打ち切る | 同スキル配下。hook は `claude/settings.json` |
+| `pi/agent/skills/rex-coordinator/scripts/rexco-watch.sh` | Claude Code の親を呼び戻す監視 hook | 同スキル配下。hook は `claude/settings.json` |
 | `pi/agent/skills/rex-coordinator/scripts/receipt.ts` / `receipt-client.py` | Pi 対話モードでの下書き検査と返信 ID の受領確認 | 同スキル配下 |
 | `pi/agent/skills/rex-coordinator/scripts/verify_rexco.sh` | 状態機械・不変条件・境界条件の自動検証スイート | 同スキル配下 |
 | `pi/agent/skills/rex-coordinator/scripts/verify_receipt.py` | 隔離した Rex・Pi とダミー入力で送信・受領・下書き保護を検証 | 同スキル配下 |
@@ -22,17 +22,23 @@
 ```text
 [Rex Session = 1 Project]
  ├── Window 1 (常駐): [左: 資料/Diff閲覧 (任意)] | [中央: コーディネータ] | [右: Rex標準サイドバー]
- └── Window 2..N (動的): sub-<task>（通常の対話モード。直接介入可・完了後自動クローズ）
+ └── Window 2..N (動的): sub-<task>（通常の対話モード。人間の直接介入可。回収時に親が finish）
 ```
 
-- 進捗通知は Rex 標準の Program Status Protocol に委譲し、常駐デーモンや Lua `rex.on` による Push は使わない。
-- 状態は Rex の Window、`git worktree`、`.git/rex-coordinator/<task>/` から毎回再構築する（ステートレス再開）。
+- `rexco status` は Rex の Window・Program Status Protocol、Git の worktree、保存済みの依頼・報告・受領状態を突き合わせる。状態の保存先は既定で Git 共通ディレクトリの `rex-coordinator/<task>/`、Git 管理外では `.rex-coordinator/<task>/`。`REXCO_STATE` で上書きできる。
+
+### Claude Code の呼び戻し
+
+- `claude/settings.json` の Bash 用 PostToolUse hook（`async` + `asyncRewake`）が `rexco-watch.sh` を起動する。タスクがなければ終了し、Rex のペインが分かる場合はメタデータからサブ自身や別のコーディネータを除外する。
+- 状態ディレクトリ単位で `lockf` または `flock` を使う。どちらもなければロックなしで動き、重複して呼び戻すことがある。ロックがある場合、外側プロセスだけが通知を確定するため、孤児になった監視は通知を消費しない。
+- `rexco wait` を繰り返し、要対応の状態を検出すると出力して終了コード 2 で親を呼び戻す。通知済みの識別にはタスク名・状態・`rev` を使い、詳細欄だけの変化では通知しない。タスクがゼロになれば通知履歴を捨てる。
+- 状態取得の失敗が規定回数続いた場合や、既定約55分で打ち切る場合も、理由を出力して終了コード 2 で呼び戻す。通知はタスクの回収や返信を実行しない。
 
 ## 3. コマンドと機能一覧（`rexco.sh`）
 
 | コマンド | 機能 | 主な保護・終了コード |
 |---|---|---|
-| `spawn [--wt] TASK -- CLI...` | `--focus=false --keep-open` で対話型サブ起動、`brief.md` 生成、`--wt` で worktree 作成／再利用 | 無関係な既存ディレクトリ衝突時は非破壊停止（`1`）、起動直後終了検知（`1`） |
+| `spawn [--wt] TASK -- CLI...` | 保存した依頼 `task.md` に作業場所・着手前の確認・報告規約を添えて `brief.md` を生成し、対話型サブへ渡す。`--wt` で worktree 作成／再利用 | 空の標準入力で再起動するときも `task.md` から再生成する。無関係な既存ディレクトリ衝突・起動直後終了は停止（`1`） |
 | `status` | 全管理タスク + `FOREIGN` + `ORPHAN_WT` を一覧表示 | 管理外 `sub-*` は読取のみ |
 | `wait [SECONDS]` | 要対応タスクが出るかタイムアウト（既定 300 秒）まで待機し `status` を出力 | 人間の入力欄を邪魔しない Pull 待機 |
 | `peek TASK [LINES]` | 診断用にサブ画面末尾を表示 | 管理外タスク拒否（`1`） |
@@ -44,18 +50,20 @@
 
 ## 4. 状態機械（State Machine）
 
-| 状態 | 判定条件 | 次のアクション |
-|---|---|---|
-| `STARTING` | `process.child` あり・`result.md` なし・起動 30 秒未満 | 待つ |
-| `WORKING` | `program_status.state == working`（または通知なし稼働中） | 待つ |
-| `BLOCKED` | `program_status.state == blocked` | `questionnaire` で承認確認 → `rexco key` |
-| `NEEDS_DECISION` | アイドル・`result.md` 1行目が `NEEDS_DECISION`、または受理不明の判断を保全中 | 受理不明でなければ `questionnaire` で回答回収 → `rexco send`。受理不明なら人間に報告し再送しない |
-| `DONE` | アイドル／終了／Window なし・`result.md` 1行目が `DONE` | 要約回収 → `rexco finish` |
-| `UNREPORTED` | アイドルで `result.md` なし（30 秒超）／1行目不正／`updated_at` のみ進行 | `rexco peek` → `rexco nudge` または人間へ報告 |
-| `EXITED` | `process.child` なし・`result.md` が `DONE` 以外 | `rexco peek` → 再起動または報告 |
-| `GONE` | Window なし・`result.md` が `DONE` 以外 | 報告・必要なら再起動または `finish` |
-| `FOREIGN` | 状態ディレクトリのない `sub-*` Window | 操作しない |
-| `ORPHAN_WT` | 状態ディレクトリのない `rex/*` worktree | 人間確認後 `rexco finish` |
+`pending/` の有無を最初に調べる。存在する場合は表示状態を保全した内容から復元し、詳細に「受理不明」を出す。`DONE` も例外ではない。`status` は報告の表示に `pending/result.md` を優先し、必要に応じて `result.prev` を使う。
+
+| 状態 | `pending/` がない場合の判定条件 |
+|---|---|
+| `STARTING` | 稼働中、`working` / `blocked` の通知なし、報告の先頭行なし、起動から30秒未満 |
+| `WORKING` | `program_status.state == working`、または30秒以上経過しても通知・報告なし |
+| `BLOCKED` | `program_status.state == blocked` |
+| `NEEDS_DECISION` | CLI は稼働中だが `working` / `blocked` ではなく、現行の報告の先頭行が `NEEDS_DECISION` |
+| `DONE` | 現行の報告の先頭行が `DONE` で `working` / `blocked` ではない。CLI 終了時や Window 消失時にも報告から判定 |
+| `UNREPORTED` | 停止中で報告なし（起動から30秒以上）／報告の先頭行が不正／報告が更新されず `updated_at` だけ進行 |
+| `EXITED` | `process.child` なし、報告の先頭行が `DONE` 以外 |
+| `GONE` | Window なし、報告の先頭行が `DONE` 以外 |
+| `FOREIGN` | 管理タスクのブロックを含まない `sub-*` Window |
+| `ORPHAN_WT` | 状態ディレクトリのない `rex/*` worktree |
 
 ## 5. 形式検証マトリクス（`verify_rexco.sh`）
 
@@ -65,6 +73,7 @@
 | **I-2 状態写像** | 全 10 状態 + `FOREIGN` + `ORPHAN_WT` + 直接介入時の `seen` 進行検知 + 管理外拒否 + 孤児回収 | 16 |
 | **I-3 競合回避** | `send` の `STALE(3)`・未対応（`6`）・中断時の判断保持と `key` の `BLOCKED` 制約 | 12 |
 | **I-4 worktree 安全性** | `.worktrees` 自動作成、未完了 `finish` 拒否、`DIRTY(7)`・`MERGE_FAILED(8)` 時の完全非破壊、`--merge`・`--discard` 後のゼロ残留、無関係ディレクトリ衝突時の非破壊 | 21 |
+| **I-5 サブへの引き継ぎ** | Pi・Claude の `spawn` に着手前の確認を含め、空入力の再起動でも重複させない。依頼の原文は保持 | 12 |
 
 実行コマンド:
 ```sh
@@ -75,7 +84,7 @@ python3 pi/agent/skills/rex-coordinator/scripts/verify_receipt.py
 
 ## 6. 既知の制約・未実測範囲
 
-- `codex` は Rex の `program_status` 通知を出さないため、権限待ちや停止検知の対象外（検証済み対象は `pi` と `claude`）。
+- Devin CLI 3000.16.16 を `rexco spawn` で2つの Rex Window に直接起動し、同時に `WORKING` になることを確認した。両方で報告ファイルの書き込み許可待ちを `BLOCKED` として検知し、承認後の `DONE`、対話入力待ちへの復帰、`finish` による回収まで確認した。2ターン目と `--wt` は未検証。自動返信は Pi のみ対応。
+- `codex` は Rex の `program_status` 通知を出さないため、権限待ちや停止検知の対象外。
 - `pi` と `--wt` の組み合わせはモック検証済みだが、実 Rex セッションでの通し確認は未実測（`claude` + `--wt` と `pi` 読み取りは実機通し確認済み）。
-- 受領対応は新規 `spawn` の Pi 対話モードのみ。Claude・未導入 Pi・その他の CLI の `send` / `nudge` は入力せず非ゼロ。Pi のカスタムエディタや入力状態を確定できない場合も送信しない。
-- Pi の端末入力を一度でも検知した後は、その起動中は入力欄が空でも自動送信を拒否する。人間が直接介入した後の競合を避けるための制限。受理不明時は人間が配送の扱いを決める。
+- Pi のカスタムエディタなど、入力状態を確定できない場合の自動送信は未対応。対応するサブと失敗時の手順は [SKILL.md の意思決定](SKILL.md#3-意思決定) を参照する。

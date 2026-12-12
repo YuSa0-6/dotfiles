@@ -165,6 +165,9 @@ def check_spawn():
             started = run(str(REXCO), *args, cwd=tmp, env=env, input="dummy task\n")
             assert started.returncode == 0, started.stdout + started.stderr
             task = root / "state" / "probe"
+            brief = (task / "brief.md").read_text()
+            assert brief.count("## 着手前の確認（必須）") == 1, brief
+            assert "dummy task" in brief, brief
             for _ in range(100):
                 if (task / "receipt-endpoint.json").exists():
                     break

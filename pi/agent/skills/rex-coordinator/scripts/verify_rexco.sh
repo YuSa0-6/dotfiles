@@ -370,5 +370,26 @@ assert_eq "$(test -d "$WT_TH" && echo yes || echo no)" "no" "I-4 finish --discar
 assert_eq "$(git -C "$REPO" branch --list rex/throwaway | tr -d ' ')" "" "I-4 finish --discard deletes branch"
 assert_eq "$(test -d "$STATE_ROOT/throwaway" && echo yes || echo no)" "no" "I-4 finish --discard removes state dir"
 
+# =====================================================================
+# I-5: 新規起動・再起動でサブに渡す依頼文
+# =====================================================================
+for cli in pi claude; do
+  task="brief-$cli"
+  dir="$STATE_ROOT/$task"
+  brief="$dir/brief.md"
+  request='目的: テスト用の資料を確認する'
+  printf '%s\n' "$request" | run_rexco spawn "$task" -- "$cli" >/dev/null
+  assert_eq "$(grep -cFx '## 着手前の確認（必須）' "$brief" || :)" 1 "I-5 $cli kickoff has one preflight section"
+  preflight=$(awk '/^## 報告規約/{exit} /^## 着手前の確認/{p=1} p' "$brief")
+  assert_contains "$preflight" 'どう確かめるか' "I-5 $cli kickoff asks worker to plan verification"
+  assert_contains "$preflight" 'NEEDS_DECISION' "I-5 $cli kickoff routes scope changes to parent"
+  assert_contains "$(cat "$brief")" "$request" "I-5 $cli kickoff includes the original request"
+  original=$(cat "$brief")
+  set_proc "block:b-sub-$task" '{"child":null,"last_exit":{"exit_code":1}}'
+  run_rexco spawn "$task" -- "$cli" </dev/null >/dev/null
+  assert_eq "$(cat "$brief")" "$original" "I-5 $cli restart regenerates the same brief without repeating preflight"
+  assert_eq "$(cat "$dir/task.md")" "$request" "I-5 $cli restart preserves the raw request"
+done
+
 printf '\nSUMMARY: pass=%d fail=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
