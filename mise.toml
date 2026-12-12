@@ -3,7 +3,6 @@
 "~/.zprofile" = { source = "zsh/.zprofile", mode = "symlink" }
 "~/.zshenv" = { source = "zsh/.zshenv", mode = "symlink" }
 "~/.config/rex/init.lua" = { source = "rex/init.lua", mode = "symlink" }
-"~/.config/leaf/config.toml" = { source = "leaf/config.toml", mode = "symlink" }
 "~/.grok/config.toml" = { source = "grok/config.toml", mode = "symlink" }
 "~/.config/zed/settings.json" = { source = "zed/settings.json", mode = "symlink" }
 "~/.config/zed/keymap.json" = { source = "zed/keymap.json", mode = "symlink" }

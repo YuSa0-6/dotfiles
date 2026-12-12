@@ -8,11 +8,9 @@
   "notifications": true,
   "permissions": {
     "allow": [
-      "command(/Users/yusa/.gemini/config/plugins/gcalendar/skills/gcalendar/scripts/gcalendar --version)",
       "mcp(notion_notion/notion-calendar-list-events)",
       "mcp(notion_notion/notion-search)",
       "mcp(notion_notion/notion-list-recent-pages)",
-      "command(curl -sSL https://conference.findy-code.io/embeds/session-table/architecture-con-2026 -o /tmp/embed_test.html)",
       "command(rex)",
       "mcp(notion_notion/notion-fetch)",
       "mcp(notion_notion/notion-create-pages)",
