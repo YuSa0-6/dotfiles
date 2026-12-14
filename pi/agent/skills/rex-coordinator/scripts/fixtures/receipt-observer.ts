@@ -1,6 +1,7 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { matchesKey } from "@earendil-works/pi-tui";
 
 export default function (pi: ExtensionAPI) {
   const dir = process.env.REXCO_TEST_DIR ?? process.env.REXCO_RECEIPT_DIR!;
@@ -25,10 +26,17 @@ export default function (pi: ExtensionAPI) {
         }
       });
     }
+    ctx.ui.onTerminalInput((data) => {
+      if (matchesKey(data, "super+enter")) writeFileSync(join(dir, "cmd-enter"), "received");
+      return undefined;
+    });
     writeFileSync(join(dir, "ready"), "ready");
   });
   pi.on("input", (event) => {
-    if (event.text.endsWith("/brief.md を読み、書かれた指示に従ってください。")) return { action: "handled" };
+    if (event.text.endsWith("/brief.md を読み、書かれた指示に従ってください。")) {
+      writeFileSync(join(dir, "brief-received"), "received");
+      return { action: "handled" };
+    }
     appendFileSync(join(dir, "inputs"), JSON.stringify(event.text) + "\n");
     if (process.env.REXCO_TEST_STOP === "1") process.exit(73);
     if (process.env.REXCO_TEST_INPUT === "handled") return { action: "handled" };

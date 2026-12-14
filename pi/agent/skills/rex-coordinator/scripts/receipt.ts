@@ -3,6 +3,7 @@ import { chmodSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { getKeybindings } from "@earendil-works/pi-tui";
 
 type Pending = { id: string; prompt: string; socket: Socket };
 
@@ -18,7 +19,12 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui" || !process.stdin.isTTY || !process.stdout.isTTY) return;
-    ctx.ui.onTerminalInput(() => { terminalInputUncertain = true; });
+    ctx.ui.onTerminalInput((data) => {
+      if (!getKeybindings().matches(data, "tui.input.submit") || editorText(ctx) !== "") {
+        terminalInputUncertain = true;
+      }
+      return undefined;
+    });
     server = createServer((socket) => receive(socket, ctx));
     server.listen(0, "127.0.0.1", () => {
       const address = server?.address();
@@ -59,14 +65,20 @@ export default function (pi: ExtensionAPI) {
           !("text" in request) || typeof request.text !== "string" || !request.text) return socket.destroy();
       const reject = (status: string) => socket.end(JSON.stringify({ id: request.id, status }) + "\n");
       if (pending || !ctx.isIdle() || ctx.hasPendingMessages()) return reject("busy");
-      if (terminalInputUncertain || ctx.ui.getEditorComponent()) return reject("unknown-editor");
-      let editor: string;
-      try { editor = ctx.ui.getEditorText(); } catch { return reject("unknown-editor"); }
+      const editor = terminalInputUncertain ? undefined : editorText(ctx);
       if (typeof editor !== "string") return reject("unknown-editor");
       if (editor.length !== 0) return reject("draft");
       const prompt = `[rexco ${request.id}] ${request.text}`;
       pending = { id: request.id, prompt, socket };
       try { pi.sendUserMessage(prompt); } catch { pending = undefined; socket.destroy(); }
     });
+  }
+}
+
+function editorText(ctx: ExtensionContext) {
+  try {
+    if (!ctx.ui.getEditorComponent()) return ctx.ui.getEditorText();
+  } catch {
+    return undefined;
   }
 }

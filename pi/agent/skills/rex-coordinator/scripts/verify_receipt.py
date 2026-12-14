@@ -43,7 +43,7 @@ def check_case(case):
                   "REXCO_TEST_STOP=" + ("1" if case == "stop-before-ack" else "0"),
                   "REXCO_TEST_INPUT=" + (case if case in ("handled", "transformed") else ""),
                   "REXCO_TEST_CONSUME=" + ("1" if case == "intercept-draft" else "0"),
-                  "REXCO_TEST_EDITOR=" + ("prefilled" if case == "prefilled" else "custom" if case == "custom-editor" else ""),
+                  "REXCO_TEST_EDITOR=" + ("prefilled" if case in ("prefilled", "prefilled-submitted") else "custom" if case == "custom-editor" else ""),
                   shutil.which("pi"), "--no-approve", "--no-session", "--offline", "-nt", "-ne",
                   "--no-mcp", "-ns", "-nc", "-np", "--no-themes", "-e", str(OBSERVER),
                   "--model", "receipt-fixture/fixture"]
@@ -68,8 +68,9 @@ def check_case(case):
             status = run(str(REXCO), "status", cwd=tmp, env=env)
             match = re.search(r"== probe  NEEDS_DECISION  rev=(\d+)", status.stdout)
             assert match, status.stdout + status.stderr
-            if case == "human-submitted":
-                rex("send", "-b", block, "human-answer", env=env)
+            if case in ("human-submitted", "prefilled-submitted"):
+                if case == "human-submitted":
+                    rex("send", "-b", block, "human-answer", env=env)
                 rex("send-key", "-b", block, "enter", env=env)
                 for _ in range(100):
                     status = run(str(REXCO), "status", cwd=tmp, env=env)
@@ -136,9 +137,9 @@ def check_case(case):
                 restart = run(str(REXCO), "spawn", "probe", "--", "pi", cwd=tmp, env=env, input="dummy task\n")
                 assert restart.returncode == 5, restart.stdout + restart.stderr
             else:
-                expected = {"draft": (4,), "prefilled": (4,), "custom-editor": (4,), "dialog-draft": (3, 4), "intercept-draft": (4,), "human-submitted": (3, 4), "unsupported": (6,)}[case]
+                expected = {"draft": (4,), "prefilled": (4,), "custom-editor": (4,), "dialog-draft": (3, 4), "intercept-draft": (4,), "human-submitted": (3, 4), "prefilled-submitted": (3, 4), "unsupported": (6,)}[case]
                 assert result.returncode in expected, result.stdout + result.stderr
-                assert inputs == (["human-answer"] if case == "human-submitted" else []), inputs
+                assert inputs == {"human-submitted": ["human-answer"], "prefilled-submitted": ["human-dummy-draft"]}.get(case, []), inputs
                 assert (state / "result.md").read_text() == original
                 if case in ("draft", "prefilled", "dialog-draft", "intercept-draft"):
                     screen = rex("capture", "-b", block, "--trim", env=env)
@@ -153,6 +154,9 @@ def check_spawn():
         root = Path(tmp)
         profile = root / "agent"
         profile.mkdir()
+        (profile / "keybindings.json").write_text(json.dumps({
+            "tui.input.submit": ["super+enter", "ctrl+enter"], "tui.input.newLine": ["enter", "shift+enter", "ctrl+j"],
+        }))
         session = json.loads(rex("new", "receipt-test-" + uuid.uuid4().hex[:12], "--json", "--shell", "none",
                                  "-c", tmp, "--keep-open", "--", "/bin/sh"))
         sid = session["session_id"]
@@ -169,12 +173,20 @@ def check_spawn():
             assert brief.count("## 着手前の確認（必須）") == 1, brief
             assert "dummy task" in brief, brief
             for _ in range(100):
-                if (task / "receipt-endpoint.json").exists():
+                if (task / "receipt-endpoint.json").exists() and (task / "brief-received").exists():
                     break
                 time.sleep(0.1)
-            if not (task / "receipt-endpoint.json").exists():
+            else:
                 detail = run(str(REXCO), "peek", "probe", "30", cwd=tmp, env=env)
                 raise AssertionError(f"spawn did not load receipt extension: files={list(task.rglob('*'))} meta={(task / 'meta').read_text()} " + detail.stdout + detail.stderr)
+            sub = re.search(r"block=(\S+)", started.stdout)[1]
+            rex("send-key", "-b", sub, "cmd+enter", env=env)
+            for _ in range(50):
+                if (task / "cmd-enter").exists():
+                    break
+                time.sleep(0.1)
+            else:
+                raise AssertionError("Pi did not observe cmd+enter")
             (task / "result.md").write_text("NEEDS_DECISION\nQ: dummy?\n1) yes\n2) no\n")
             status = run(str(REXCO), "status", cwd=tmp, env=env)
             match = re.search(r"== probe  NEEDS_DECISION  rev=(\d+)", status.stdout)
@@ -192,6 +204,6 @@ def check_spawn():
 
 
 if __name__ == "__main__":
-    for case in ("correct", "nudge", "wrong-key", "stop-before-ack", "wrong-id", "handled", "transformed", "draft", "prefilled", "custom-editor", "dialog-draft", "intercept-draft", "human-submitted", "unsupported"):
+    for case in ("correct", "nudge", "wrong-key", "stop-before-ack", "wrong-id", "handled", "transformed", "draft", "prefilled", "custom-editor", "dialog-draft", "intercept-draft", "human-submitted", "prefilled-submitted", "unsupported"):
         check_case(case)
     check_spawn()
