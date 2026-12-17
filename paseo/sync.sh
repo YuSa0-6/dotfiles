@@ -11,7 +11,8 @@ live_file="${PASEO_HOME:-$HOME/.paseo}/config.json"
 # 非公開側に置くキー。auth と pluginRegistries は秘密値、plugins はこのマシンでの導入先の絶対パスが入る。
 private_paths='[["daemon","auth"],["pluginRegistries"],["plugins"]]'
 
-# Paseo は ACP 接続のプロバイダーに appendSystemPrompt を渡さない。その CLI が毎回読むファイルに同じ文を書く。
+# Paseo は ACP 接続のプロバイダーに appendSystemPrompt もプロファイルの systemPrompt も渡さない。
+# Devin が毎回読むファイルに、共通の指示と Devin のプロファイルの役割を書く。
 rule_files=("${DEVIN_RULES_FILE:-$HOME/.config/devin/AGENTS.md}")
 
 # プロバイダーの env には API キーが入りうるので、中身は非公開側に回す。
@@ -76,7 +77,7 @@ show_diff() {
   merged="$(merge)"
   diff -u <(jq -S . "$live_file") <(printf '%s\n' "$merged") || status=1
   for file in "${rule_files[@]}"; do
-    diff -u "$file" <(common_instructions "$merged") || status=1
+    diff -u "$file" <(devin_rules "$merged") || status=1
   done
   [[ $status -eq 0 ]] && echo "in sync"
   return $status
@@ -87,13 +88,18 @@ write_rule_files() {
   for file in "${rule_files[@]}"; do
     mkdir -p "$(dirname "$file")"
     [[ -f "$file" ]] && cp -p "$file" "$file.bak"
-    common_instructions "$1" >"$file"
+    devin_rules "$1" >"$file"
     echo "wrote $file"
   done
 }
 
-common_instructions() {
-  jq -r '.daemon.appendSystemPrompt // ""' <<<"$1"
+devin_rules() {
+  jq -r '
+    [(.daemon.appendSystemPrompt // ""),
+     ((.daemon.agentProfiles // []) | map(select(.provider == "devin") | .systemPrompt // empty) | unique
+       | map("次の段落は、依頼文が役割を指定したときだけ適用する。指定がなければ無視する。\n\n" + .))[]]
+    | map(select(length > 0)) | join("\n\n")
+  ' <<<"$1"
 }
 
 merge() {

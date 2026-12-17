@@ -95,6 +95,6 @@ mise run paseo:pull   # アプリで変えた設定を2つに分けて取り込�
 
 `paseo:apply`のあとは`paseo reload`で読み込み直します。動いているエージェントは起動時の設定のままなので、反映するには起動し直します。アプリで設定を変えたら、`paseo:apply`の前に`paseo:pull`で取り込みます。取り込まずに`paseo:apply`すると、アプリでの変更は消えます。
 
-Paseoは、ACPでつなぐプロバイダー（DevinとGrok）に共通の指示とプロファイルのシステムプロンプトを渡しません。Devinには、`paseo:apply`が共通の指示を`~/.config/devin/AGENTS.md`にも書いて届けます。このファイルはPaseoを通さずに使うDevinにも効きます。プロファイルの役割は届かないので、Devinを起動するときは依頼文に書きます。Grokには配っていません。
+Paseoは、ACPでつなぐプロバイダー（DevinとGrok）に共通の指示とプロファイルのシステムプロンプトを渡しません。Devinには、`paseo:apply`が共通の指示とDevinのプロファイルの役割を`~/.config/devin/AGENTS.md`にも書いて届けます。このファイルはPaseoを通さずに使うDevinにも効きます。役割の段落は、依頼文が役割の名前を指定したときだけ適用するよう書いてあります。Grokには配っていません。
 
 プロファイルはpstackの役割ごとの席に合わせてあり、`~/.claude/rules/pstack-models.md`と対応します。プロファイルのシステムプロンプトと「When to use」には、特定のプロジェクトや組織の内容を書きません。それらは各リポジトリの`AGENTS.md`に書きます。
