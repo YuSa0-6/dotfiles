@@ -4,7 +4,7 @@
 
 管理対象：
 
-- Claude Codeの設定・テーマ
+- Claude Codeの設定・テーマ・pstackの役割ごとのモデル設定（`rules/pstack-models.md`）
 - piの設定（`pi/agent/settings.json`は存在時に`~/workspace/pi-dotfiles`も読み込む）
 - Grok CLI（`config.toml`）
 - Rex（`init.lua`）
