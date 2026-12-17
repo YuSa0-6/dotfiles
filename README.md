@@ -8,6 +8,7 @@
 - piの設定（`pi/agent/settings.json`は存在時に`~/workspace/pi-dotfiles`も読み込む）
 - Grok CLI（`config.toml`）
 - Rex（`init.lua`）
+- Paseo（`config.json`のプロバイダー定義・プロファイル・共通の指示。認証情報は除外）
 - Zed（`settings.json`・`keymap.json`・`AGENTS.md`。会話履歴・埋め込み・プロンプトは除外）
 - Antigravity CLI（agyの`settings.json`。会話履歴・プラグインの状態は除外）
 - Zsh
@@ -53,3 +54,20 @@ mise bootstrap status
 ## Antigravity CLI
 
 agyは保存時に`settings.json`を置き換えるため、symlinkではなくcopyで配置します。agy側で設定を変えたら`mise dotfiles add --changed`でリポジトリに取り込みます。差分は`mise dotfiles status`で確認できます。
+
+## Paseo
+
+`~/.paseo/config.json`はPaseoアプリも書き換えるうえ、パスワードやプラグインレジストリの認証情報も同じファイルに入ります。そのためsymlinkにせず、公開する部分と非公開の部分に分けて管理します。
+
+- 公開する部分：`paseo/config.public.json`（プロバイダー定義、ツール設定、プロファイル、全エージェント共通の指示）
+- 非公開の部分：`~/.config/dotfiles-private/paseo/config.private.json`（`daemon.auth`・`pluginRegistries`・`plugins`・プロバイダーの`env`。認証情報と、マシンごとに違うプラグインの導入先が入る）。場所は環境変数`PASEO_PRIVATE_CONFIG`で変えられます。
+
+```sh
+mise run paseo:diff   # 実機の設定と合成結果の差分を見る
+mise run paseo:apply  # 2つを合成して ~/.paseo/config.json に書く（直前の内容は config.json.bak に残る）
+mise run paseo:pull   # アプリで変えた設定を2つに分けて取り込む
+```
+
+`paseo:apply`のあとは`paseo reload`で読み込み直します。動いているエージェントは起動時の設定のままなので、反映するには起動し直します。アプリで設定を変えたら、`paseo:apply`の前に`paseo:pull`で取り込みます。取り込まずに`paseo:apply`すると、アプリでの変更は消えます。
+
+プロファイルはpstackの役割ごとの席に合わせてあり、`~/.claude/rules/pstack-models.md`と対応します。プロファイルのシステムプロンプトと「When to use」には、特定のプロジェクトや組織の内容を書きません。それらは各リポジトリの`AGENTS.md`に書きます。

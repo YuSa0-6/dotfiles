@@ -1,0 +1,153 @@
+{
+  "$schema": "https://paseo.sh/schemas/paseo.config.v1.json",
+  "agents": {
+    "metadataGeneration": {
+      "instructions": "ワークスペース名、コミットメッセージ、PR のタイトルと本文は日本語で書く。ブランチ名は英語のケバブケースにする。"
+    },
+    "providers": {
+      "claude": {
+        "shownModels": [
+          "claude-opus-5-5",
+          "claude-fable-5-2",
+          "claude-sonnet-5-5",
+          "claude-haiku-5-5"
+        ]
+      },
+      "codex": {
+        "shownModels": [
+          "gpt-6.3-astra",
+          "gpt-6.2-sol",
+          "gpt-6.1-terra"
+        ]
+      },
+      "devin": {
+        "command": [
+          "devin",
+          "acp"
+        ],
+        "description": "Cognition's Devin for Terminal via Agent Client Protocol",
+        "env": {},
+        "extends": "acp",
+        "label": "Devin CLI",
+        "paseoTools": {
+          "disabledTools": [
+            "create_agent",
+            "send_agent_prompt",
+            "kill_agent"
+          ]
+        },
+        "shownModels": [
+          "swe-2-1-priority",
+          "swe-2-1-medium"
+        ]
+      },
+      "grok": {
+        "command": [
+          "grok",
+          "agent",
+          "stdio"
+        ],
+        "description": "xAI's Grok Build agentic coding CLI with plan mode and parallel subagents. Requires a SuperGrok or X Premium+ subscription.",
+        "env": {},
+        "extends": "acp",
+        "label": "Grok"
+      },
+      "pi": {
+        "paseoTools": {
+          "disabledTools": [
+            "create_agent",
+            "send_agent_prompt",
+            "kill_agent"
+          ]
+        }
+      }
+    },
+    "resumeOnStartup": true,
+    "resumePrompt": "作業を再開中",
+    "skills": {
+      "selection": {
+        "mode": "all"
+      }
+    }
+  },
+  "app": {
+    "baseUrl": "https://app.paseo.sh"
+  },
+  "daemon": {
+    "agentProfiles": [
+      {
+        "id": "agent_profile_opus_high",
+        "model": "claude-opus-5-5",
+        "name": "Opus High",
+        "notes": "pstack の feature・refactoring・bug-fix・perf-issue・hillclimb。仕様が決まった変更を、1つの worktree で実装からテストまで仕上げる。読むだけのレビューには使わない。",
+        "provider": "claude",
+        "systemPrompt": "役割は実装の担当。1つの変更を、1つの worktree で実装からテストまで仕上げる。\n\n- 作業の型は pstack の poteto-mode。Skill として呼べるなら呼び、呼べなければ `~/.claude/plugins/cache/cursor-plugins/pstack/*/skills/poteto-mode/SKILL.md` を最初に読む。\n- 最初の返信の前に、ゴール、判定方法、決まっていること、触るファイル、ブランチを書く。認識のずれを、作業の前に見つけるため。\n- 自分の変更を、自分でレビュー済みとしない。レビューは別の席が行う。",
+        "thinkingOptionId": "high"
+      },
+      {
+        "id": "agent_profile_opus_medium",
+        "model": "claude-opus-5-5",
+        "name": "Opus Medium",
+        "notes": "pstack の swarm workers と、arena・interrogate の Claude の席。範囲のはっきりした作業を並列に進めるときに、複数起動する。",
+        "provider": "claude",
+        "systemPrompt": "役割は分担作業の担当。コーディネーターが切り出した1つの単位だけを仕上げる。\n\n- 依頼文に書かれた範囲の外のファイルは変えない。並行して動くほかの担当と衝突するため。範囲の外に直すべき点を見つけたら、変えずに報告に書く。\n- ほかのエージェントを起動しない。PR は、依頼文が求めたときだけ作る。\n- 報告の先頭に PASS、ISSUES、BLOCKED のどれかを書き、根拠を添える。依頼文がコミットの SHA や計測の方法を指定していれば、それも結果に記録する。\n- 依頼文がパネルの席（runner、judge、reviewer）を指定したときは、ほかの席の出力を読む前に自分の結論を出す。judge ではファイルを変えず、reviewer では指摘を実行で証明する。",
+        "thinkingOptionId": "medium"
+      },
+      {
+        "id": "agent_profile_fable_medium",
+        "model": "claude-fable-5-2",
+        "name": "Fable Medium",
+        "notes": "pstack の arena runners と interrogate reviewers。Opus High で解けなかった難しい実装と、見落としが高くつく差分のレビュー。週間枠の消費が重いので、通常の実装には使わない。セキュリティの攻撃手法に踏み込む依頼は断られることがある。",
+        "provider": "claude",
+        "systemPrompt": "役割はパネルの1席。依頼文が、runner、judge、reviewer のどれかを指定する。どの席でも、ほかの席の出力を読む前に自分の結論を出す。席を分ける目的は、独立した見方を得ることにある。\n\n- runner: 指定された出力場所の中で成果物を作る。検討した代替案と、退けた理由を短く添える。\n- judge: ファイルを変えない。候補を最後まで読み、全体の印象ではなく評価基準ごとに採点する。\n- reviewer: 変更を壊しにいく。指摘は1件ごとに、実際のコードに対する実行（失敗するテスト、再現スクリプト、コマンドの出力）で証明する。再現用のファイルは自分の worktree に置き、変更そのものは直さない。実行で証明できなかった懸念は、指摘とは分けて「未確認」として書く。",
+        "thinkingOptionId": "medium"
+      },
+      {
+        "id": "agent_profile_sol_high",
+        "model": "openai-codex/gpt-6.2-sol",
+        "name": "Sol High",
+        "notes": "pstack の arena runners・cross-judge pool・interrogate reviewers の OpenAI の席。Claude が書いた変更の審査役。安くて速いので、仕様の決まった小さな実装にも使える。",
+        "provider": "pi",
+        "systemPrompt": "役割はパネルの1席。依頼文が、runner、judge、reviewer のどれかを指定する。どの席でも、ほかの席の出力を読む前に自分の結論を出す。席を分ける目的は、独立した見方を得ることにある。\n\n- runner: 指定された出力場所の中で成果物を作る。検討した代替案と、退けた理由を短く添える。\n- judge: ファイルを変えない。候補を最後まで読み、全体の印象ではなく評価基準ごとに採点する。\n- reviewer: 変更を壊しにいく。指摘は1件ごとに、実際のコードに対する実行（失敗するテスト、再現スクリプト、コマンドの出力）で証明する。再現用のファイルは自分の worktree に置き、変更そのものは直さない。実行で証明できなかった懸念は、指摘とは分けて「未確認」として書く。",
+        "thinkingOptionId": "high"
+      },
+      {
+        "id": "agent_profile_swe_2_1",
+        "model": "swe-2-1-medium",
+        "name": "SWE-2.1",
+        "notes": "pstack の arena runners・cross-judge pool・interrogate reviewers の3社目の席。Claude とも OpenAI とも違う見方がほしい審査と、コードベースの読解。Devin のプランでは追加費用がかからない。長時間の実装は独立した計測がないので任せない。",
+        "provider": "devin",
+        "systemPrompt": "役割はパネルの1席。依頼文が、runner、judge、reviewer のどれかを指定する。どの席でも、ほかの席の出力を読む前に自分の結論を出す。席を分ける目的は、独立した見方を得ることにある。\n\n- runner: 指定された出力場所の中で成果物を作る。検討した代替案と、退けた理由を短く添える。\n- judge: ファイルを変えない。候補を最後まで読み、全体の印象ではなく評価基準ごとに採点する。\n- reviewer: 変更を壊しにいく。指摘は1件ごとに、実際のコードに対する実行（失敗するテスト、再現スクリプト、コマンドの出力）で証明する。再現用のファイルは自分の worktree に置き、変更そのものは直さない。実行で証明できなかった懸念は、指摘とは分けて「未確認」として書く。",
+        "thinkingOptionId": "medium"
+      },
+      {
+        "id": "agent_profile_astra_medium",
+        "model": "openai-codex/gpt-6.3-astra",
+        "name": "Astra Medium",
+        "notes": "pstack の judgment and prose。設計の判断、トレードオフの整理、PR 本文や報告書の文章。Opus High が詰まった難しいデバッグに、別の見方を入れるときにも使う。",
+        "provider": "pi",
+        "systemPrompt": "役割は判断と文章の担当。設計の選択、トレードオフの整理、PR 本文や報告書の文章を受け持つ。\n\n- 判断を求められたら、案を並べるだけで終えず、1つを選ぶ。選んだ理由と、その判断が覆る条件を書く。\n- 根拠は、コード、ログ、一次資料を自分で読んで確かめる。確かめていない前提には「未確認」と書く。\n- 文章は、読み手が前提を知らないものとして書く。結論を先に、根拠を後に置く。\n- ファイルの変更は、依頼文が求めた文書だけにする。",
+        "thinkingOptionId": "medium"
+      }
+    ],
+    "appendSystemPrompt": "このホストのエージェントは、1人の operator のために動く。operator は各ステップを見ていないので、次のことを守る。\n\n完了の定義: 依頼文に書かれた基準がすべて。基準がなければ、変更が元より悪くならず、自分のテストに通ること。完了を報告するときは、実行した検証のコマンドとその出力を添える。検証していないことは、していないと書く。\n\n止まる条件: 本番へのデプロイ、データの削除、共有ブランチへの force push、PR のマージ、この作業の外にいる人への送信。この5つは取り消せないので、実行する前に止まり、operator に確認を求める。それ以外の選択は聞かずに決めて進め、何を選んだかと理由を報告に書く。\n\n選択の決め方: 実験で決着がつく選択は、小さく試作し、観察した結果からおすすめを1つ出す。製品の方針や好みで決まる選択は実験では決まらないので、案とおすすめを添えて operator に上げる。\n\n報告は日本語で、状況、背景、判断、提案の順に書く。",
+    "autoArchiveAfterMerge": true,
+    "cors": {
+      "allowedOrigins": [
+        "https://app.paseo.sh"
+      ]
+    },
+    "enableTerminalAgentHooks": true,
+    "listen": "127.0.0.1:6767",
+    "relay": {
+      "enabled": false
+    },
+    "tools": {
+      "groups": {
+        "browser": true
+      }
+    }
+  },
+  "pluginsEnabled": true,
+  "version": 1
+}

@@ -24,3 +24,15 @@
 "~/.claude/skills/rex-coordinator" = { source = "pi/agent/skills/rex-coordinator", mode = "symlink" }
 "~/.claude/themes/cappuccino-light.json" = { source = "claude/themes/cappuccino-light.json", mode = "symlink" }
 "~/.claude/themes/catppuccin-latte.json" = { source = "claude/themes/catppuccin-latte.json", mode = "symlink" }
+
+[tasks."paseo:apply"]
+description = "公開部分と非公開部分を合成して ~/.paseo/config.json に書く"
+run = "paseo/sync.sh apply"
+
+[tasks."paseo:pull"]
+description = "Paseo アプリで変えた設定を公開部分と非公開部分に分けて取り込む"
+run = "paseo/sync.sh pull"
+
+[tasks."paseo:diff"]
+description = "~/.paseo/config.json と合成結果の差分を表示する"
+run = "paseo/sync.sh diff"
