@@ -50,6 +50,29 @@ mise bootstrap status
 
 新しいマシンでは`rex terminfo setup`を一度実行し、`xterm-rex`のterminfoとssh guardを入れます（ssh guardは`~/.ssh/config`に`Include`を追記します）。
 
+### Leaf を左半分に開く
+
+Rex の `Cmd+Shift+P` → `Leaf: Open Left Half` で、手元のペインを左右に二分します。フォーカスは右に残ります。
+Rex 内の親 Pi では、`watch_rexco` に登録した担当の判断待ち・異常だけを会話に通知します。進捗・完了は Rex で確認します。
+次のコマンドで現在のディレクトリか、この会話に登録した未回収の `rexco spawn --wt` の作業場所を選べます。
+
+| コマンド | 左に開くもの |
+|---|---|
+| `/leaf` | 分岐点から作業中の変更までの差分 |
+| `/leaf review` | 同じ差分のレビュー画面 |
+| `/leaf plan docs/plan.md` | Markdown の計画レビュー |
+| `/leaf open README.md` | ファイルの閲覧画面 |
+
+レビューは `S` で判定し、左のペインに残った結果を必要に応じてコピーします。判定は自動送信しません。
+詳しくは [Leaf と Rex の使い方](pi/docs/leaf-rex.md) を参照してください。
+
+`~/.local/bin/leaf` の導入後、Rex のパレットを追加・更新するには次を実行します。
+読み込みはこのリポジトリの `rex/init.lua` が担うため、Leaf が生成する設定は別ファイルに出します。
+
+```sh
+REX_CONFIG="$HOME/.config/rex/leaf.lua" leaf rex install
+```
+
 ## Antigravity CLI
 
 agyは保存時に`settings.json`を置き換えるため、symlinkではなくcopyで配置します。agy側で設定を変えたら`mise dotfiles add --changed`でリポジトリに取り込みます。差分は`mise dotfiles status`で確認できます。

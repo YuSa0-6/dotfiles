@@ -7,15 +7,16 @@ Rex セッション内で対話型 Coding CLI を並列に動かすための構�
 | ファイル | 役割 | 配置先（`mise.toml`） |
 |---|---|---|
 | `rex/init.lua` | Rex 設定（`leaf` プラグイン読み込みのみ、`hq` ハーネス廃止） | `~/.config/rex/init.lua` |
-| `pi/agent/extensions/questionnaire.ts` | 単一／複数並列の選択式質問カード UI（タブ切替＋自由記述） | `~/.pi/agent/extensions/questionnaire.ts` |
+| `pi/agent/settings.json` | `npm:pi-ask-user` の質問ツール `ask_user`（既定は中央のモーダル） | `~/.pi/agent/settings.json` |
 | `pi/agent/extensions/focus.ts` | Thinking 非表示・ツール折りたたみ表示（`/focus`） | `~/.pi/agent/extensions/focus.ts` |
-| `pi/agent/skills/rex-coordinator/SKILL.md` | コーディネータ運用規約（起動・監視・意思決定・異常系・回収・再開） | `~/.pi/agent/skills/rex-coordinator/SKILL.md` |
-| `pi/agent/skills/rex-coordinator/scripts/rexco.sh` | 状態検知・楽観ロック送信・worktree 冪等管理を行う POSIX `sh` ヘルパー | 同スキル配下 |
-| `pi/agent/skills/rex-coordinator/scripts/rexco-watch.sh` | Claude Code の親を呼び戻す監視 hook | 同スキル配下。hook は `claude/settings.json` |
-| `pi/agent/skills/rex-coordinator/scripts/receipt.ts` / `receipt-client.py` | Pi 対話モードでの下書き検査と返信 ID の受領確認 | 同スキル配下 |
-| `pi/agent/skills/rex-coordinator/scripts/verify_rexco.sh` | 状態機械・不変条件・境界条件の自動検証スイート | 同スキル配下 |
-| `pi/agent/skills/rex-coordinator/scripts/verify_receipt.py` | 隔離した Rex・Pi とダミー入力で送信・受領・下書き保護を検証 | 同スキル配下 |
-| `pi/agent/skills/rex-coordinator/scripts/verify_watch.sh` | 監視スクリプトの回帰テスト（32項目）。スタブの `rexco` で、通知・重複抑止・持ち主の判定・取得失敗・TERM・強制終了後のロック・外側消失後の孤児・0件を挟む再利用を検証する | 同スキル配下 |
+| `pi/agent/extensions/rexco/` | Pi の会話ブランチごとの `watch_rexco` と `/leaf` | `~/.pi/agent/extensions/rexco/` |
+| `pi/agent/skills/rexco/SKILL.md` | コーディネータ運用規約（起動・監視・意思決定・異常系・回収・再開） | `~/.pi/agent/skills/rexco/SKILL.md` |
+| `pi/agent/skills/rexco/scripts/rexco.sh` | 状態検知・楽観ロック送信・worktree 冪等管理を行う POSIX `sh` ヘルパー | 同スキル配下 |
+| `pi/agent/skills/rexco/scripts/rexco-watch.sh` | Claude Code の親を呼び戻す監視 hook | 同スキル配下。hook は `claude/settings.json` |
+| `pi/agent/skills/rexco/scripts/receipt.ts` / `receipt-client.py` | Pi 対話モードでの下書き検査と返信 ID の受領確認 | 同スキル配下 |
+| `pi/agent/skills/rexco/scripts/verify_rexco.sh` | 状態機械・不変条件・境界条件の自動検証スイート | 同スキル配下 |
+| `pi/agent/skills/rexco/scripts/verify_receipt.py` | 隔離した Rex・Pi とダミー入力で送信・受領・下書き保護を検証 | 同スキル配下 |
+| `pi/agent/skills/rexco/scripts/verify_watch.sh` | 監視スクリプトの回帰テスト（32項目）。スタブの `rexco` で、通知・重複抑止・持ち主の判定・取得失敗・TERM・強制終了後のロック・外側消失後の孤児・0件を挟む再利用を検証する | 同スキル配下 |
 
 ## 2. UI / UX モデル
 
@@ -26,6 +27,10 @@ Rex セッション内で対話型 Coding CLI を並列に動かすための構�
 ```
 
 - `rexco status` は Rex の Window・Program Status Protocol、Git の worktree、保存済みの依頼・報告・受領状態を突き合わせる。状態の保存先は既定で Git 共通ディレクトリの `rex-coordinator/<task>/`、Git 管理外では `.rex-coordinator/<task>/`。`REXCO_STATE` で上書きできる。
+
+### Pi の自動通知
+
+`watch_rexco` の登録を Pi のセッションに保存する。再開と `/reload`、`/tree` では現在の会話ブランチから登録と通知済みの状態を読み直す。`observe` で起動元と担当を確認し、通常の進捗・完了ではモデルを起動しない。実行中・質問中・下書き中は保留し、送信直前にも再確認する。`/leaf` の候補は完了後も `finish` まで検証する。
 
 ### Claude Code の呼び戻し
 
@@ -39,6 +44,8 @@ Rex セッション内で対話型 Coding CLI を並列に動かすための構�
 | コマンド | 機能 | 主な保護・終了コード |
 |---|---|---|
 | `spawn [--wt] TASK -- CLI...` | 保存した依頼 `task.md` に作業場所・着手前の確認・報告規約を添えて `brief.md` を生成し、対話型サブへ渡す。`--wt` で worktree 作成／再利用 | 空の標準入力で再起動するときも `task.md` から再生成する。無関係な既存ディレクトリ衝突・起動直後終了は停止（`1`） |
+| `observe TASK BLOCK` | 状態と rev のみ返す。受理不明を優先し `seen` は更新しない | 起動元ディレクトリ・親ブロック・担当ブロックの不一致は `4` |
+| `worktree TASK BLOCK` | `/leaf` 用。登録時の実体と Git の所属・ブランチを再確認 | 未回収の `--wt` だけを返す |
 | `status` | 全管理タスク + `FOREIGN` + `ORPHAN_WT` を一覧表示 | 管理外 `sub-*` は読取のみ |
 | `wait [SECONDS]` | 要対応タスクが出るかタイムアウト（既定 300 秒）まで待機し `status` を出力 | 人間の入力欄を邪魔しない Pull 待機 |
 | `peek TASK [LINES]` | 診断用にサブ画面末尾を表示 | 管理外タスク拒否（`1`） |
@@ -77,9 +84,9 @@ Rex セッション内で対話型 Coding CLI を並列に動かすための構�
 
 実行コマンド:
 ```sh
-pi/agent/skills/rex-coordinator/scripts/verify_rexco.sh
-pi/agent/skills/rex-coordinator/scripts/verify_watch.sh
-python3 pi/agent/skills/rex-coordinator/scripts/verify_receipt.py
+pi/agent/skills/rexco/scripts/verify_rexco.sh
+pi/agent/skills/rexco/scripts/verify_watch.sh
+python3 pi/agent/skills/rexco/scripts/verify_receipt.py
 ```
 
 ## 6. 既知の制約・未実測範囲

@@ -1,5 +1,5 @@
 ---
-name: rex-coordinator
+name: rexco
 description: Rex の1セッション内で、対話型 Coding CLI（Pi / Claude Code / Devin CLI）を別 Window のサブタスクとして並列起動し、状態監視・人間への判断確認・完了回収・worktree の片付けまでを統括する。ユーザーが別 Window への委任や独立タスクの並列実行を頼んだとき、または sub-* Window や rex/* worktree に残ったタスクの確認・再開・片付けを頼んだときに使う。Rex の外（REX_BLOCK が未設定）や、自分で直接やれば済む単発の小さな作業には使わない。
 ---
 
@@ -9,7 +9,7 @@ description: Rex の1セッション内で、対話型 Coding CLI（Pi / Claude 
 
 操作はすべて同梱スクリプトで行う。以下の `rexco` は、この SKILL.md と同じディレクトリにある `scripts/rexco.sh` の絶対パスに読み替え、プロジェクトのディレクトリで実行する。
 
-サブへの入力と片付けは `rexco` の保護を通す。`rex send`、`rex window close`、`git worktree remove` で代用しない。監視には `rexco wait` または同梱の Claude Code hook を使う。常駐プロセスや Rex のイベント購読は追加しない。
+サブへの入力と片付けは `rexco` の保護を通す。`rex send`、`rex window close`、`git worktree remove` で代用しない。Pi では `watch_rexco`、Claude Code では同梱 hook を使う。常駐プロセスや Rex のイベント購読は追加しない。
 
 ユーザーの判断・承認や手動対応が必要なら、通常の返答だけで待たず、親の質問ツールを使う。対象タスク、待っている理由、選択肢または必要な操作を示し、回答や対応完了の確認を受けてから進む。質問ツールが使えない環境に限り、通常の返答で尋ねる。
 
@@ -49,14 +49,18 @@ EOF
 
 ## 2. 監視
 
+Pi の親は `spawn` 成功直後に `watch_rexco` を呼ぶ。`cwd` は `spawn` を実行したディレクトリ（出力の作業先ではない）、`task` は担当名、`block` は出力の block ID。登録後は操作をユーザーに返し、一覧取得や待機を繰り返さない。登録に失敗しても再起動しない。判断待ち・異常の通知時だけ、起動元で `rexco observe TASK BLOCK` を再確認する。対象が違う場合や解消済みなら操作しない。
+
+以下は手動確認・Claude Code 用。
+
 ```sh
 rexco wait      # 対応が必要なタスクが出るか 300 秒経つまで待ち、全タスクの状態を表示
 rexco status    # 待たずに表示
 ```
 
-各タスクは `== <task>  <状態>  rev=<REV>  (<詳細>)` で始まり、`|` で始まる行がサブの報告本文。全タスクが作業中なら `rexco wait` に戻る。状態監視は Pi、Claude Code、Devin CLI で確認済み。Codex の権限待ちや停止は検知できない。CLI ごとの検証範囲は [FEATURE_MAP.md](FEATURE_MAP.md) を参照する。
+各タスクは `== <task>  <状態>  rev=<REV>  (<詳細>)` で始まり、`|` で始まる行がサブの報告本文。状態監視は Pi、Claude Code、Devin CLI で確認済み。Codex の権限待ちや停止は検知できない。CLI ごとの検証範囲は [FEATURE_MAP.md](FEATURE_MAP.md) を参照する。
 
-Claude Code の親は、設定済みの hook から対応が必要な状態で呼び戻される。通知は回収や送信を行わない。通知を読んで下表に従う。監視が打ち切られたら `rexco status` で確認し、作業中のタスクがあれば `rexco wait` を再開する。Claude Code で hook が使えない場合は Bash の `run_in_background: true` でも `rexco wait` を実行できる。Pi の親はターン内で `rexco wait` を使う。
+Claude Code の親は、設定済みの hook から対応が必要な状態で呼び戻される。通知は回収や送信を行わない。通知を読んで下表に従う。監視が打ち切られたら `rexco status` で確認し、作業中のタスクがあれば `rexco wait` を再開する。Claude Code で hook が使えない場合は Bash の `run_in_background: true` でも `rexco wait` を実行できる。
 
 **受理不明を先に判定する。** 状態欄が `NEEDS_DECISION` や `DONE` でも、詳細に「受理不明」とあれば下表に進まず、[受理不明の手順](#受理不明)に従う。
 
@@ -73,12 +77,12 @@ Claude Code の親は、設定済みの hook から対応が必要な状態で�
 
 ## 3. 意思決定
 
-1. 受理不明を除いた `NEEDS_DECISION` を集め、親の質問ツールでまとめて聞く。Pi で `questionnaire` が使えるなら、1回の呼び出しでタスク名を `label` にし、報告本文の選択肢を提示する。
+1. 受理不明を除いた `NEEDS_DECISION` を親の質問ツールで聞く。Pi では `ask_user` を使い、各質問にタスク名、判断に必要な背景、報告本文の選択肢を示す。独立した質問だけを `questions` に2〜4件ずつまとめ、回答に依存する質問は後で聞く。
 2. 自動返信は、この版の `spawn` で受領経路が用意された Pi の対話モードだけに行う。質問を読んだときの `rev` を付けて1行で送る。Claude Code や Devin CLI など未対応の場合は、回答を対象 Window に入力するよう人間に依頼する。
    ```sh
    rexco send <task> <rev> "回答: <選んだ選択肢と補足>"
    ```
-3. 成功は Pi が同じ返信 ID と本文を受け取ったことだけを示す。`rexco wait` に戻り、新たな質問があれば集め直す。
+3. 成功は Pi が同じ返信 ID と本文を受け取ったことだけを示す。監視を続け、新たな質問があれば集め直す。
 
 `send` と `nudge` の終了コード 3（状態変化・処理中）、4（下書き・入力状態不明）、6（受領経路なし）は入力していない。`rexco status` を取り直し、勝手に再送しない。人間が Pi に直接入力した後は、その起動中の自動送信を再開せず、人間に対応を依頼する。
 
@@ -114,6 +118,6 @@ Claude Code の親は、設定済みの hook から対応が必要な状態で�
 
 ## 6. 再開
 
-起動直後、コンパクション後、人間に状況を聞かれたときは、記憶に頼らずまず `rexco status` を実行する。依頼内容はタスクの状態ディレクトリの `task.md` に残っている。
+Pi では同じ Rex ブロックで再開したときや `/reload`、`/tree` の後、現在のセッションと会話ブランチの登録だけを復元する。監視のために `rexco status` を実行したり、別の担当を登録したりしない。ユーザーから状況を聞かれたときは記憶に頼らず、必要に応じて `rexco status` で確認する。依頼内容はタスクの状態ディレクトリの `task.md` に残っている。
 
 状態の判定根拠、監視 hook の挙動、回帰テストを調べるときは [FEATURE_MAP.md](FEATURE_MAP.md) を読む。

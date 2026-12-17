@@ -1,7 +1,8 @@
 #!/bin/sh
-# rexco.sh - rex-coordinator スキルのヘルパー。使い方は SKILL.md を参照。
+# rexco.sh - rexco スキルのヘルパー。使い方は SKILL.md を参照。
 #   spawn [--wt] TASK -- CLI [ARGS...]   依頼内容は標準入力（空なら前回の依頼を再利用）
 #   status                               全タスクの状態と結果を表示
+#   observe TASK BLOCK                   起動元専用。状態と rev だけを読み取る
 #   wait [SECONDS]                       対応が必要なタスクが出るまで待って status を表示（既定 300 秒）
 #   peek TASK [LINES]                    サブの画面末尾を表示（診断用）
 #   send TASK REV TEXT...                入力待ちのサブへ1行送信（REV 不一致・未送信の下書きがあれば送らない）
@@ -59,6 +60,7 @@ probe() {
       case "$ST" in NEEDS_DECISION|DONE) ;; *) ST=UNREPORTED ;; esac ;;
     esac
     [ -n "$REV" ] || REV="-"
+    if [ "${2:-}" = observe ]; then ST=UNKNOWN; REV=-; fi
     DETAIL="送信の受理不明。再送せず確認してください"; return 0
   fi
   if [ -z "$BLK" ]; then
@@ -66,12 +68,17 @@ probe() {
     return 0
   fi
   _proc=$(rex block call -b "$BLK" process 2>/dev/null)
+  if [ "${2:-}" = observe ]; then
+    printf '%s' "$_proc" | jq -e 'type == "object"' >/dev/null || die "process の確認に失敗しました"
+  fi
   if [ "$(printf '%s' "$_proc" | jq -r 'if .child then 1 else 0 end' 2>/dev/null)" != 1 ]; then
     _code=$(printf '%s' "$_proc" | jq -r '.last_exit.exit_code // "?"' 2>/dev/null)
     if [ "$_head" = DONE ]; then ST=DONE; DETAIL="CLI 終了済み exit=$_code"; else ST=EXITED; DETAIL="CLI 終了 exit=$_code result=${_head:-none}"; fi
     return 0
   fi
-  _rec=$(record "$BLK"); [ -n "$_rec" ] || _rec='{}'
+  _rec=$(record "$BLK")
+  if [ "${2:-}" = observe ] && [ -z "$_rec" ]; then die "program_status の確認に失敗しました"; fi
+  [ -n "$_rec" ] || _rec='{}'
   STATE=$(printf '%s' "$_rec" | jq -r '.state // "none"')
   UPD=$(printf '%s' "$_rec" | jq -r '.updated_at // ""')
   _kind=$(printf '%s' "$_rec" | jq -r '.kind // ""')
@@ -86,7 +93,7 @@ probe() {
         if [ -n "$_sm" ] && [ "$_sm" = "$_m" ] && [ "$_su" != "$UPD" ]; then
           ST=UNREPORTED; DETAIL="result.md が前のターンのまま（人間が直接対応した可能性）"
         else
-          printf '%s\n%s\n' "$UPD" "$_m" > "$_dir/seen"
+          [ "${2:-}" = observe ] || printf '%s\n%s\n' "$UPD" "$_m" > "$_dir/seen"
           case "$_head" in
             DONE|NEEDS_DECISION) ST=$_head ;;
             *) ST=UNREPORTED; DETAIL="result.md の1行目が不正: $_head" ;;
@@ -102,6 +109,52 @@ probe() {
 }
 
 tasks() { [ -d "$STATE_ROOT" ] && for _d in "$STATE_ROOT"/*/; do [ -d "$_d" ] && basename "$_d"; done; return 0; }
+
+owned() {
+  need_task "${1:-}"
+  [ -n "${REX_BLOCK:-}" ] && [ -n "${2:-}" ] &&
+    [ ! -L "$STATE_ROOT/$1" ] && [ ! -L "$STATE_ROOT/$1/meta" ] &&
+    [ "$(meta "$1" origin)" = "$(pwd -P)" ] &&
+    [ "$(meta "$1" parent)" = "$REX_BLOCK" ] && [ "$(meta "$1" block)" = "$2" ] ||
+    RC=4 die '起動元または担当が一致しません'
+}
+
+cmd_observe() {
+  owned "$@"
+  load_windows
+  probe "$1" observe
+  owned "$@"
+  if [ -d "$STATE_ROOT/$1/pending" ]; then ST=UNKNOWN; REV=-; fi
+  printf '%s %s\n' "$ST" "$REV"
+}
+
+tree_id() {
+  _path=$(wt_path "$1")
+  [ -n "$ROOT" ] && [ -d "$_path" ] && [ "$(cd "$_path" && pwd -P)" = "$_path" ] &&
+    [ -f "$_path/.git" ] && [ ! -L "$_path/.git" ] || return 1
+  _common=$(git rev-parse --path-format=absolute --git-common-dir) || return 1
+  _git=$(git -C "$_path" rev-parse --absolute-git-dir) || return 1
+  [ "$(dirname "$_git")" = "$_common/worktrees" ] && [ ! -L "$_git" ] &&
+    [ "$(cat "$_git/gitdir")" = "$_path/.git" ] &&
+    [ "$(git -C "$_path" rev-parse --show-toplevel)" = "$_path" ] &&
+    [ "$(git -C "$_path" rev-parse --path-format=absolute --git-common-dir)" = "$_common" ] &&
+    [ "$(git -C "$_path" symbolic-ref -q HEAD)" = "refs/heads/rex/$1" ] || return 1
+  # Bind the checkout to this launch, even if Git later reuses the path and branch.
+  if [ "$(uname)" = Darwin ]; then
+    stat -f '%d:%i:%B' "$_path" "$_path/.git" "$_git"
+  else
+    stat -c '%d:%i:%W' "$_path" "$_path/.git" "$_git"
+  fi
+}
+
+cmd_worktree() {
+  owned "$@"
+  [ "$(meta "$1" wt)" = 1 ] && [ "$(meta "$1" cwd)" = "$(wt_path "$1")" ] || exit 1
+  _id=$(tree_id "$1") || exit 1
+  [ "$(meta "$1" tree)" = "$(printf '%s' "$_id" | tr '\n' ',')" ] || exit 1
+  owned "$@"
+  wt_path "$1"
+}
 
 cmd_status() {
   load_windows; _known=""
@@ -208,7 +261,12 @@ cmd_spawn() {
   if [ -n "$_body" ]; then printf '%s\n' "$_body" > "$_dir/task.md"
   elif [ ! -s "$_dir/task.md" ]; then rmdir "$_dir" 2>/dev/null; die "依頼内容を標準入力で渡してください"; fi
   _cwd=$PWD
-  if [ "$_wt" = 1 ]; then ensure_worktree "$_task"; _cwd=$WT; fi
+  _tree=""
+  if [ "$_wt" = 1 ]; then
+    ensure_worktree "$_task"; _cwd=$WT
+    _id=$(tree_id "$_task") || die "worktree を確認できません: $WT"
+    _tree=$(printf '%s' "$_id" | tr '\n' ',')
+  fi
   write_brief "$_task" "$_cwd" "$_wt"
   rm -f "$_dir/result.md" "$_dir/seen" "$_dir/receipt-endpoint.json"
   case "$(basename "$1")" in
@@ -216,7 +274,8 @@ cmd_spawn() {
   esac
   _out=$(rex window new "sub-$_task" --focus=false --keep-open -c "$_cwd" --interactive --json -- "$@" "$_dir/brief.md を読み、書かれた指示に従ってください。") || die "rex window new に失敗しました"
   _win=$(printf '%s' "$_out" | jq -r '.window_id'); _blk=$(printf '%s' "$_out" | jq -r '.block_ids[0]')
-  printf 'window=%s\nblock=%s\ncwd=%s\nwt=%s\ncmd=%s\nparent=%s\n' "$_win" "$_blk" "$_cwd" "$_wt" "$*" "${REX_BLOCK:-}" > "$_dir/meta"
+  printf 'window=%s\nblock=%s\norigin=%s\ncwd=%s\nwt=%s\ntree=%s\nparent=%s\ncmd=%s\n' \
+    "$_win" "$_blk" "$(pwd -P)" "$_cwd" "$_wt" "$_tree" "${REX_BLOCK:-}" "$*" > "$_dir/meta"
   sleep 3
   if ! alive "$_blk"; then
     echo "rexco: sub-$_task の CLI が起動直後に終了しました:" >&2
@@ -315,6 +374,8 @@ _cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$_cmd" in
   spawn) cmd_spawn "$@" ;;
   status) cmd_status ;;
+  observe) cmd_observe "$@" ;;
+  worktree) cmd_worktree "$@" ;;
   wait) cmd_wait "$@" ;;
   peek) cmd_peek "$@" ;;
   send) cmd_send "$@" ;;

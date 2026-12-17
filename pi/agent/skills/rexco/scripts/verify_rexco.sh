@@ -198,9 +198,25 @@ make_task t-dec w4 b4; set_window sub-t-dec w4 b4
 set_proc b4 '{"child":{"pid":4}}'; set_stat b4 '{"records":[{"id":"","state":"idle","updated_at":"u4"}]}'
 printf 'NEEDS_DECISION\nQ: pick?\n1) A\n2) B\n' > "$STATE_ROOT/t-dec/result.md"
 
+printf 'parent=p1\norigin=%s\n' "$(cd "$REPO" && pwd -P)" >> "$STATE_ROOT/t-dec/meta"
+mkdir -p "$REPO/sub"
+if (cd "$REPO/sub" && REX_BLOCK=p1 "$REXCO" observe t-dec b4 >/dev/null 2>&1); then ng observe 'wrong origin'; fi
+observed=$(REX_BLOCK=p1 run_rexco observe t-dec b4)
+assert_eq "${observed%% *}" NEEDS_DECISION 'observe: decision'
+[ ! -e "$STATE_ROOT/t-dec/seen" ] || ng observe 'seen changed'
+if REX_BLOCK=p2 run_rexco observe t-dec b4 >/dev/null 2>&1; then ng observe 'wrong parent'; fi
+if REX_BLOCK=p1 run_rexco observe t-dec b5 >/dev/null 2>&1; then ng observe 'wrong block'; fi
+mkdir "$STATE_ROOT/t-dec/pending"
+assert_eq "$(REX_BLOCK=p1 run_rexco observe t-dec b4)" 'UNKNOWN -' 'observe: pending overrides report'
+rmdir "$STATE_ROOT/t-dec/pending"
+
 # 5. STARTING (meta < 30s, idle, no result)
 make_task t-start w5 b5; set_window sub-t-start w5 b5
 set_proc b5 '{"child":{"pid":5}}'; set_stat b5 '{"records":[{"id":"","state":"idle","updated_at":"u5"}]}'
+# 全担当の status 取得だけで 30 秒を超える環境でも、起動直後を検証する。
+printf 'parent=p1\norigin=%s\n' "$(cd "$REPO" && pwd -P)" >> "$STATE_ROOT/t-start/meta"
+starting=$(REX_BLOCK=p1 run_rexco observe t-start b5)
+assert_eq "${starting%% *}" STARTING "I-2 state STARTING"
 
 # 6. UNREPORTED (meta > 30s, idle, no result)
 make_task t-unrep w6 b6; set_window sub-t-unrep w6 b6
@@ -239,7 +255,6 @@ assert_contains "$ST_OUT" "== t-work  WORKING  " "I-2 state WORKING"
 assert_contains "$ST_OUT" "== t-blk  BLOCKED  " "I-2 state BLOCKED"
 assert_contains "$ST_OUT" "== t-done  DONE  " "I-2 state DONE (idle)"
 assert_contains "$ST_OUT" "== t-dec  NEEDS_DECISION  " "I-2 state NEEDS_DECISION"
-assert_contains "$ST_OUT" "== t-start  STARTING  " "I-2 state STARTING"
 assert_contains "$ST_OUT" "== t-unrep  UNREPORTED  " "I-2 state UNREPORTED (no result)"
 assert_contains "$ST_OUT" "== t-badres  UNREPORTED  " "I-2 state UNREPORTED (bad header)"
 assert_contains "$ST_OUT" "== t-exit  EXITED  " "I-2 state EXITED"
@@ -314,10 +329,25 @@ rm -rf "$STATE_ROOT"
 reset_mock
 
 # spawn --wt: .worktrees 未存在でも作成して起動
-printf 'テスト依頼\n' | run_rexco spawn --wt feat-a -- pi --no-session >/dev/null
+printf 'テスト依頼\n' | REX_BLOCK=p1 run_rexco spawn --wt feat-a -- pi --no-session >/dev/null
 WT_A="$TMP/work/.worktrees/demo-feat-a"
 assert_eq "$(test -d "$WT_A" && echo yes || echo no)" "yes" "I-4 spawn --wt creates worktree"
 assert_eq "$(git -C "$WT_A" symbolic-ref --short HEAD)" "rex/feat-a" "I-4 branch is rex/feat-a"
+tree_a() { REX_BLOCK=p1 run_rexco worktree feat-a block:b-sub-feat-a; }
+assert_eq "$(tree_a)" "$(cd "$WT_A" && pwd -P)" 'leaf: owned worktree'
+if REX_BLOCK=p2 run_rexco worktree feat-a block:b-sub-feat-a >/dev/null 2>&1; then ng leaf 'wrong parent'; fi
+if REX_BLOCK=p1 run_rexco worktree feat-a b4 >/dev/null 2>&1; then ng leaf 'wrong block'; fi
+mv "$WT_A" "$WT_A-old"
+ln -s "$WT_A-old" "$WT_A"
+if tree_a >/dev/null 2>&1; then ng leaf 'symlink'; fi
+unlink "$WT_A"
+mkdir "$WT_A"
+cp "$WT_A-old/.git" "$WT_A/.git"
+if tree_a >/dev/null 2>&1; then ng leaf 'replacement'; fi
+rm "$WT_A/.git"; rmdir "$WT_A"; mv "$WT_A-old" "$WT_A"
+git -C "$WT_A" checkout --detach -q
+if tree_a >/dev/null 2>&1; then ng leaf 'detached'; fi
+git -C "$WT_A" checkout -q rex/feat-a
 assert_eq "$(test -f "$STATE_ROOT/feat-a/brief.md" && echo yes || echo no)" "yes" "I-4 brief.md generated"
 
 # 未完了タスクへの finish（--abort なし）は拒否され何も消えない
@@ -351,6 +381,7 @@ run_rexco finish --merge feat-a >/dev/null
 assert_eq "$(cat "$REPO/file.txt")" "sub-change" "I-4 finish --merge applies sub commit"
 assert_eq "$(test -d "$WT_A" && echo yes || echo no)" "no" "I-4 finish --merge removes worktree"
 assert_eq "$(git -C "$REPO" branch --list rex/feat-a | tr -d ' ')" "" "I-4 finish --merge deletes merged branch"
+if tree_a >/dev/null 2>&1; then ng leaf 'finished'; fi
 assert_eq "$(test -d "$STATE_ROOT/feat-a" && echo yes || echo no)" "no" "I-4 finish --merge removes state dir"
 
 # 無関係な既存ディレクトリが WT パスにある場合は破壊せず失敗

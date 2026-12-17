@@ -7,7 +7,7 @@
     "ask": [],
     "defaultMode": "auto"
   },
-  "model": "sonnet",
+  "model": "opus",
   "hooks": {
     "SessionStart": [
       {
@@ -34,10 +34,70 @@
         "hooks": [
           {
             "type": "command",
-            "command": "w=\"$HOME/.claude/skills/rex-coordinator/scripts/rexco-watch.sh\"; [ -x \"$w\" ] || exit 0; exec \"$w\"",
+            "command": "w=\"$HOME/.claude/skills/rexco/scripts/rexco-watch.sh\"; [ -x \"$w\" ] || exit 0; exec \"$w\"",
             "timeout": 3600,
             "async": true,
             "asyncRewake": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"$PASEO_TERMINAL_ID\" ]; then \"${PASEO_HOOK_CLI:-paseo}\" hooks claude UserPromptSubmit; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"$PASEO_TERMINAL_ID\" ]; then \"${PASEO_HOOK_CLI:-paseo}\" hooks claude Stop; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"$PASEO_TERMINAL_ID\" ]; then \"${PASEO_HOOK_CLI:-paseo}\" hooks claude StopFailure; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"$PASEO_TERMINAL_ID\" ]; then \"${PASEO_HOOK_CLI:-paseo}\" hooks claude SessionEnd; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"$PASEO_TERMINAL_ID\" ]; then \"${PASEO_HOOK_CLI:-paseo}\" hooks claude Notification; fi",
+            "timeout": 10
           }
         ]
       }
@@ -50,33 +110,36 @@
     "padding": 0
   },
   "enabledPlugins": {
-    "ruby-lsp@claude-plugins-official": true,
     "rust-analyzer-lsp@claude-plugins-official": true,
     "cloudflare@cloudflare": true,
     "context-mode@context-mode": true,
     "typescript-lsp@claude-plugins-official": true,
     "pstack@cursor-plugins": true,
     "cc-plugin-you-should-know@builtin": true,
-    "ponytail@synced": false
+    "ponytail@synced": false,
+    "yomiyasu-mini@yomiyasu-mini": true
   },
   "extraKnownMarketplaces": {
     "cloudflare": {
       "source": {
         "source": "github",
         "repo": "cloudflare/skills"
-      }
+      },
+      "autoUpdate": true
     },
     "context-mode": {
       "source": {
         "source": "github",
         "repo": "mksglu/context-mode"
-      }
+      },
+      "autoUpdate": true
     },
     "cursor-plugins": {
       "source": {
         "source": "github",
         "repo": "cursor/plugins"
-      }
+      },
+      "autoUpdate": true
     }
   },
   "language": "日本語",
@@ -94,6 +157,7 @@
       "autoCompactWindow": "auto"
     },
     "claude-opus-5-5": {
+      "effortLevel": "high",
       "autoCompactWindow": "auto"
     },
     "claude-fable-5-2": {
