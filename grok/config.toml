@@ -52,3 +52,6 @@ hidden_models = [
 
 [marketplace]
 default_skills_installs_purged = true
+
+[mcp_servers.astro-docs]
+url = "https://mcp.docs.astro.build/mcp"

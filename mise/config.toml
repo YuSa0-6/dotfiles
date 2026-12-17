@@ -20,6 +20,8 @@ lazygit = "latest"
 "aqua:neovim/neovim" = "latest"
 ripgrep = "latest"
 tree-sitter = "latest"
+fnox = "latest"
+age = "latest"
 
 [settings]
 # read .ruby-version in projects
