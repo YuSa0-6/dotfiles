@@ -93,7 +93,7 @@ mise run paseo:apply  # 2つを合成して ~/.paseo/config.json に書く（直
 mise run paseo:pull   # アプリで変えた設定を2つに分けて取り込む
 ```
 
-`paseo:apply`のあとは`paseo reload`で読み込み直します。動いているエージェントは起動時の設定のままなので、反映するには起動し直します。アプリで設定を変えたら、`paseo:apply`の前に`paseo:pull`で取り込みます。取り込まずに`paseo:apply`すると、アプリでの変更は消えます。
+`paseo:apply`のあとは`paseo reload`で読み込み直します。動いているエージェントは起動時の設定のままなので、反映するには起動し直します。アプリで設定を変えたら、`paseo:apply`の前に`paseo:pull`で取り込みます。前回の`paseo:apply`か`paseo:pull`のあとで実機の設定が変わっていると、`paseo:apply`は書き込まずに止まります。アプリでの変更を捨てて上書きするときは`paseo/sync.sh apply --force`を使います。
 
 Paseoは、ACPでつなぐプロバイダー（DevinとGrok）に共通の指示とプロファイルのシステムプロンプトを渡しません。Devinには、`paseo:apply`が共通の指示とDevinのプロファイルの役割を`~/.config/devin/AGENTS.md`にも書いて届けます。このファイルはPaseoを通さずに使うDevinにも効きます。役割の段落は、依頼文が役割の名前を指定したときだけ適用するよう書いてあります。Grokには配っていません。
 

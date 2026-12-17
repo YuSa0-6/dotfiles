@@ -7,6 +7,8 @@ repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 public_file="$repo_dir/config.public.json"
 private_file="${PASEO_PRIVATE_CONFIG:-$HOME/.config/dotfiles-private/paseo/config.private.json}"
 live_file="${PASEO_HOME:-$HOME/.paseo}/config.json"
+# 最後に apply か echo "usage: $0 apply [--force]|pull|diff" >&2 をした時点の実機の内容。アプリでの変更を apply が消さないよう、これと比べる。
+seen_file="$live_file.seen"
 
 # 非公開側に置くキー。auth と pluginRegistries は秘密値、plugins はこのマシンでの導入先の絶対パスが入る。
 private_paths='[["daemon","auth"],["pluginRegistries"],["plugins"]]'
@@ -29,7 +31,7 @@ split_defs='
 
 main() {
   case "${1:-}" in
-    apply) apply ;;
+    apply) apply "${2:-}" ;;
     pull) pull ;;
     diff) show_diff ;;
     *)
@@ -43,6 +45,7 @@ apply() {
   local merged
   merged="$(merge)"
   if [[ -f "$live_file" ]]; then
+    [[ "$1" == --force ]] || refuse_unseen_changes "$merged"
     cp -p "$live_file" "$live_file.bak"
   else
     mkdir -p "$(dirname "$live_file")"
@@ -50,6 +53,7 @@ apply() {
   fi
   # Paseo が開いているファイルを差し替えないよう、中身だけを書き換える。
   printf '%s\n' "$merged" >"$live_file"
+  remember_live
   echo "wrote $live_file (backup: $live_file.bak)"
   write_rule_files "$merged"
   echo "next: paseo reload"
@@ -68,8 +72,30 @@ pull() {
     | . * ($live | provider_env)
   ' "$live_file" >"$private_file"
   chmod 600 "$private_file"
+  remember_live
   echo "wrote $public_file"
   echo "wrote $private_file"
+}
+
+refuse_unseen_changes() {
+  local live
+  live="$(live_digest)"
+  if [[ -f "$seen_file" ]]; then
+    [[ "$live" == "$(cat "$seen_file")" ]] && return
+  elif [[ "$live" == "$(jq -cS . <<<"$1" | shasum -a 256)" ]]; then
+    return
+  fi
+  echo "$live_file が前回の apply か pull のあとで変わっています。" >&2
+  echo "アプリでの変更を残すなら先に pull、捨てるなら apply --force。" >&2
+  exit 65
+}
+
+remember_live() {
+  live_digest >"$seen_file"
+}
+
+live_digest() {
+  jq -cS . "$live_file" | shasum -a 256
 }
 
 show_diff() {
