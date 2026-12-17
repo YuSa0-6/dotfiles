@@ -11,6 +11,9 @@ live_file="${PASEO_HOME:-$HOME/.paseo}/config.json"
 # 非公開側に置くキー。auth と pluginRegistries は秘密値、plugins はこのマシンでの導入先の絶対パスが入る。
 private_paths='[["daemon","auth"],["pluginRegistries"],["plugins"]]'
 
+# Paseo は ACP 接続のプロバイダーに appendSystemPrompt を渡さない。その CLI が毎回読むファイルに同じ文を書く。
+rule_files=("${DEVIN_RULES_FILE:-$HOME/.config/devin/AGENTS.md}")
+
 # プロバイダーの env には API キーが入りうるので、中身は非公開側に回す。
 split_defs='
   def provider_env:
@@ -47,6 +50,7 @@ apply() {
   # Paseo が開いているファイルを差し替えないよう、中身だけを書き換える。
   printf '%s\n' "$merged" >"$live_file"
   echo "wrote $live_file (backup: $live_file.bak)"
+  write_rule_files "$merged"
   echo "next: paseo reload"
 }
 
@@ -68,7 +72,28 @@ pull() {
 }
 
 show_diff() {
-  diff -u <(jq -S . "$live_file") <(merge) && echo "in sync"
+  local merged status=0 file
+  merged="$(merge)"
+  diff -u <(jq -S . "$live_file") <(printf '%s\n' "$merged") || status=1
+  for file in "${rule_files[@]}"; do
+    diff -u "$file" <(common_instructions "$merged") || status=1
+  done
+  [[ $status -eq 0 ]] && echo "in sync"
+  return $status
+}
+
+write_rule_files() {
+  local file
+  for file in "${rule_files[@]}"; do
+    mkdir -p "$(dirname "$file")"
+    [[ -f "$file" ]] && cp -p "$file" "$file.bak"
+    common_instructions "$1" >"$file"
+    echo "wrote $file"
+  done
+}
+
+common_instructions() {
+  jq -r '.daemon.appendSystemPrompt // ""' <<<"$1"
 }
 
 merge() {

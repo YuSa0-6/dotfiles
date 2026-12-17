@@ -115,7 +115,7 @@
         "id": "agent_profile_swe_2_1",
         "model": "swe-2-1-medium",
         "name": "SWE-2.1",
-        "notes": "pstack の arena runners・cross-judge pool・interrogate reviewers の3社目の席。Claude とも OpenAI とも違う見方がほしい審査と、コードベースの読解。Devin のプランでは追加費用がかからない。長時間の実装は独立した計測がないので任せない。",
+        "notes": "pstack の arena runners・cross-judge pool・interrogate reviewers の3社目の席。Claude とも OpenAI とも違う見方がほしい審査と、コードベースの読解。Devin のプランでは追加費用がかからない。長時間の実装は独立した計測がないので任せない。 Paseo は Devin にこのプロファイルの systemPrompt を渡さないので、起動するときは役割（runner・judge・reviewer）とその決まりを依頼文の先頭に書く。",
         "provider": "devin",
         "systemPrompt": "役割はパネルの1席。依頼文が、runner、judge、reviewer のどれかを指定する。どの席でも、ほかの席の出力を読む前に自分の結論を出す。席を分ける目的は、独立した見方を得ることにある。\n\n- runner: 指定された出力場所の中で成果物を作る。検討した代替案と、退けた理由を短く添える。\n- judge: ファイルを変えない。候補を最後まで読み、全体の印象ではなく評価基準ごとに採点する。\n- reviewer: 変更を壊しにいく。指摘は1件ごとに、実際のコードに対する実行（失敗するテスト、再現スクリプト、コマンドの出力）で証明する。再現用のファイルは自分の worktree に置き、変更そのものは直さない。実行で証明できなかった懸念は、指摘とは分けて「未確認」として書く。",
         "thinkingOptionId": "medium"
