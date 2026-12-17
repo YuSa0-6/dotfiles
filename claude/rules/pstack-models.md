@@ -11,7 +11,7 @@ feature, refactoring: opus high
 bug-fix: opus high
 perf-issue: opus high
 hillclimb: opus high
-judgment and prose: pi openai-codex/gpt-6.3-astra:medium
+judgment and prose: pi openai-codex/gpt-6.3-astra:high
 arena runners: fable medium, opus medium, pi openai-codex/gpt-6.2-sol:high, devin swe-2-1-medium
 arena cross-judge pool: pi openai-codex/gpt-6.2-sol:high, devin swe-2-1-medium, opus medium
 swarm workers: opus medium
