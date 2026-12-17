@@ -36,3 +36,7 @@ run = "paseo/sync.sh pull"
 [tasks."paseo:diff"]
 description = "~/.paseo/config.json と合成結果の差分を表示する"
 run = "paseo/sync.sh diff"
+
+[tasks.leaks]
+description = "このリポジトリの全履歴に秘密情報が入っていないかを調べる"
+run = "betterleaks git . --redact"

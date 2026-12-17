@@ -43,6 +43,8 @@ mise bootstrap status
 
 認証情報、セッション、履歴、キャッシュ、ローカル権限、生成ファイルは意図的に管理対象から除外しています。
 
+このリポジトリは公開しているので、push の前に`mise run leaks`で、履歴に秘密情報が入っていないかを[betterleaks](https://github.com/betterleaks/betterleaks)で調べます。
+
 ## Rex
 
 `rex/init.lua`を`~/.config/rex/init.lua`へ配置します。キーバインド・キーモード・カスタムアクションのみを管理し、フォント・テーマなどの見た目はRexのSettings画面で設定します。`rex config check`で読み込みを確認できます。

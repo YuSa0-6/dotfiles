@@ -22,6 +22,7 @@ ripgrep = "latest"
 tree-sitter = "latest"
 fnox = "latest"
 age = "latest"
+betterleaks = "latest"
 
 [settings]
 # read .ruby-version in projects
