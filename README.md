@@ -45,6 +45,8 @@ mise bootstrap status
 
 このリポジトリは公開しているので、push の前に`mise run leaks`で、履歴に秘密情報が入っていないかを[betterleaks](https://github.com/betterleaks/betterleaks)で調べます。
 
+コミットと push の前には、git フックが同じ検査を自動で実行します。フックは[hk](https://hk.jdx.dev/)が管理し、内容は`hk.pkl`にあります。コミット前はステージしたファイルを、push 前は push するコミットを調べ、秘密情報が見つかると止めます。クローンした直後に一度、`mise install && mise x -- hk install --mise`でフックを登録します。
+
 ## Rex
 
 `rex/init.lua`を`~/.config/rex/init.lua`へ配置します。キーバインド・キーモード・カスタムアクションのみを管理し、フォント・テーマなどの見た目はRexのSettings画面で設定します。`rex config check`で読み込みを確認できます。

@@ -1,0 +1,20 @@
+amends "package://github.com/jdx/hk/releases/download/v2.17.0/hk@2.17.0#/Config.pkl"
+
+// hk 2.17.0 の組み込み Builtins.betterleaks は betterleaks 1 系の引数を渡す。2 系の引数で書く。
+hooks {
+  ["pre-commit"] {
+    steps {
+      ["betterleaks"] {
+        glob = "**/*"
+        check = "betterleaks fs --redact --no-banner -- {{files}}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["betterleaks"] {
+        check = "betterleaks git --redact --no-banner --revision \"$HK_FROM_REF..$HK_TO_REF\" ."
+      }
+    }
+  }
+}

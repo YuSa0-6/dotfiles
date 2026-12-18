@@ -1,3 +1,8 @@
+# このリポジトリの git フック（hk.pkl）が使うツール。
+[tools]
+betterleaks = "latest"
+hk = "latest"
+
 [dotfiles]
 "~/.zshrc" = { source = "zsh/.zshrc", mode = "symlink" }
 "~/.zprofile" = { source = "zsh/.zprofile", mode = "symlink" }

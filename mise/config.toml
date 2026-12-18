@@ -23,6 +23,7 @@ tree-sitter = "latest"
 fnox = "latest"
 age = "latest"
 betterleaks = "latest"
+hk = "latest"
 
 [settings]
 # read .ruby-version in projects
