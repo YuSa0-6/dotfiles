@@ -55,6 +55,11 @@ hidden_models = [
 
 [marketplace]
 default_skills_installs_purged = true
+official_marketplace_auto_installed = true
+
+[[marketplace.sources]]
+name = "xAI Official"
+git = "https://github.com/xai-org/plugin-marketplace.git"
 
 [mcp_servers.astro-docs]
 url = "https://mcp.docs.astro.build/mcp"
