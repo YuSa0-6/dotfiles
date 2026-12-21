@@ -42,6 +42,14 @@ run = "paseo/sync.sh pull"
 description = "~/.paseo/config.json と合成結果の差分を表示する"
 run = "paseo/sync.sh diff"
 
+[tasks."gh:setup"]
+description = "gh の拡張 gh-pr-artifact と、その Claude Code 用スキルをユーザースコープに入れる"
+run = [
+  "gh extension install github/gh-pr-artifact",
+  "gh extension upgrade github/gh-pr-artifact",
+  "gh skill install github/gh-pr-artifact gh-pr-artifact --agent claude-code --scope user --force",
+]
+
 [tasks.leaks]
 description = "このリポジトリの全履歴に秘密情報が入っていないかを調べる"
 run = "betterleaks git . --redact"
