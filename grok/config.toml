@@ -1,6 +1,7 @@
 [cli]
 channel = "unified"
 installer = "internal"
+auto_update = true
 
 [cli.channels.unified]
 binary = "agent-host"
@@ -18,6 +19,8 @@ theme = "grokday"
 permission_mode = "always-approve"
 compact_mode = false
 confirm_before_rewind = false
+max_thoughts_width = 120
+yolo = false
 
 [models]
 default = "gemini-4-neon"

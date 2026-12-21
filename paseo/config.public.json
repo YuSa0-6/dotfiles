@@ -172,7 +172,7 @@
     "enableTerminalAgentHooks": true,
     "listen": "127.0.0.1:6767",
     "relay": {
-      "enabled": false
+      "enabled": true
     },
     "tools": {
       "groups": {

@@ -24,6 +24,7 @@ fnox = "latest"
 age = "latest"
 betterleaks = "latest"
 hk = "latest"
+opencode = "latest"
 
 [settings]
 # read .ruby-version in projects
