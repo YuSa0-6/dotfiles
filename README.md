@@ -100,4 +100,4 @@ Claudeのプロファイルのうち、OpusとSonnetを使うものは別名の`
 
 Paseoは、ACPでつなぐプロバイダー（DevinとGrok）に共通の指示とプロファイルのシステムプロンプトを渡しません。Devinには、`paseo:apply`が共通の指示とDevinのプロファイルの役割を`~/.config/devin/AGENTS.md`にも書いて届けます。このファイルはPaseoを通さずに使うDevinにも効きます。役割の段落は、依頼文が役割の名前を指定したときだけ適用するよう書いてあります。Grokには配っていません。
 
-プロファイルはpstackの役割ごとの席に合わせてあり、`~/.claude/rules/pstack-models.md`と対応します。CoordinatorとSonnet Mediumには対応する席がなく、Paseoで仕事を分けるときに使います。プロファイルのシステムプロンプトと「When to use」には、特定のプロジェクトや組織の内容を書きません。それらは各リポジトリの`AGENTS.md`に書きます。
+プロファイルはpstackの役割ごとの席に合わせてあり、`~/.claude/rules/pstack-models.md`と対応します。Coordinator・Agy Coordinator・Sonnet Mediumには対応する席がなく、Paseoで仕事を分けるときに使います。プロファイルのシステムプロンプトと「When to use」には、特定のプロジェクトや組織の内容を書きません。それらは各リポジトリの`AGENTS.md`に書きます。
