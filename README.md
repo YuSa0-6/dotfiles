@@ -102,7 +102,7 @@ Paseoは、ACPでつなぐプロバイダー（DevinとGrok）に共通の指示
 
 プロファイルはpstackの役割ごとの席に合わせてあり、`~/.claude/rules/pstack-models.md`と対応します。Coordinator・Agy Coordinator・Sonnet Mediumには対応する席がなく、Paseoで仕事を分けるときに使います。プロファイルのシステムプロンプトと「When to use」には、特定のプロジェクトや組織の内容を書きません。それらは各リポジトリの`AGENTS.md`に書きます。
 
-自作のプラグインは`paseo/plugins/`に置きます。`worker-label`は、エージェントが自分とは別のワークスペースで担当を起動したときに、そのワークスペースへ「Worker」ラベルを付けます。同じワークスペースで動く担当には付けません。Paseoはこのフォルダを直接読むので、worktreeではなくmainのチェックアウトから入れます。設定に導入先のパスが加わるため、続けて`paseo:pull`で取り込みます。
+自作のプラグインは`paseo/plugins/`に置きます。`worker-label`は、エージェントが自分とは別のワークスペースで担当を起動したときに、そのワークスペースへ「ワーカー」ラベルを付けます。同じワークスペースで動く担当には付けません。Paseoはこのフォルダを直接読むので、worktreeではなくmainのチェックアウトから入れます。設定に導入先のパスが加わるため、続けて`paseo:pull`で取り込みます。
 
 ```bash
 paseo plugin install "$PWD/paseo/plugins/worker-label"

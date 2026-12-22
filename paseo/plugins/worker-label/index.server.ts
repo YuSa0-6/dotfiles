@@ -1,6 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 
-const LABEL = "Worker";
+const LABEL = "ワーカー";
 
 // ラベルはワークスペース単位。親と同じワークスペースの担当に付けると、進行役の行に付いてしまうので外す。
 export default function contribute(server: PluginServerContext) {
