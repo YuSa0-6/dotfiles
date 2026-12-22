@@ -8,6 +8,33 @@
       "claude": {
         "additionalModels": [
           {
+            "id": "opus",
+            "label": "Opus (latest version)",
+            "thinkingOptions": [
+              {
+                "id": "low",
+                "label": "Low"
+              },
+              {
+                "id": "medium",
+                "isDefault": true,
+                "label": "Medium"
+              },
+              {
+                "id": "high",
+                "label": "High"
+              },
+              {
+                "id": "xhigh",
+                "label": "Extra High"
+              },
+              {
+                "id": "max",
+                "label": "Max"
+              }
+            ]
+          },
+          {
             "id": "claude-opus-5-6",
             "isDefault": true,
             "label": "Opus 5.6",
@@ -129,7 +156,7 @@
       {
         "id": "agent_profile_coordinator",
         "modeId": "auto",
-        "model": "claude-opus-5-6",
+        "model": "opus",
         "name": "Coordinator",
         "notes": "複数の担当に分ける依頼の入口。依頼を単位に分け、プロファイルを選んで担当を起動し、結果を確かめてまとめる。1つの worktree で済む変更には使わず、Opus High に直接頼む。",
         "provider": "claude",
@@ -148,7 +175,7 @@
       {
         "id": "agent_profile_opus_high",
         "modeId": "auto",
-        "model": "claude-opus-5-6",
+        "model": "opus",
         "name": "Opus High",
         "notes": "pstack の feature・refactoring・bug-fix・perf-issue・hillclimb。仕様が決まった変更を、1つの worktree で実装からテストまで仕上げる。解けなかった難しい実装は、`thinkingOptionId` を xhigh に上げてやり直す。読むだけのレビューには使わない。",
         "provider": "claude",
@@ -158,7 +185,7 @@
       {
         "id": "agent_profile_opus_medium",
         "modeId": "auto",
-        "model": "claude-opus-5-6",
+        "model": "opus",
         "name": "Opus Medium",
         "notes": "pstack の swarm workers と、arena・interrogate の Claude の席。並列に進める作業のうち、途中で判断が要るものと、Sonnet Medium では足りなかったものに使う。見落としが高くつく差分のレビューは、`thinkingOptionId` を high に上げ、依頼文で reviewer の席を指定して頼む。Claude 以外の見方も要るので、審査役の Astra High にも同じ依頼文で頼む。",
         "provider": "claude",
