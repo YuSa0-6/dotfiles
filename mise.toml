@@ -26,6 +26,7 @@ hk = "latest"
 "~/.claude/keybindings.json" = { source = "claude/keybindings.json", mode = "symlink" }
 "~/.claude/rules/pstack-models.md" = { source = "claude/rules/pstack-models.md", mode = "symlink" }
 "~/.claude/rules/pr-artifacts.md" = { source = "claude/rules/pr-artifacts.md", mode = "symlink" }
+"~/.local/bin/check-pr-artifacts" = { source = "bin/check-pr-artifacts", mode = "symlink" }
 "~/.claude/themes/cappuccino-light.json" = { source = "claude/themes/cappuccino-light.json", mode = "symlink" }
 "~/.claude/themes/catppuccin-latte.json" = { source = "claude/themes/catppuccin-latte.json", mode = "symlink" }
 
