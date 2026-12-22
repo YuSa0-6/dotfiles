@@ -83,6 +83,11 @@ class CheckPrArtifacts(unittest.TestCase):
         self.assertEqual(self.check(artifact("Architecture", HTML)), 1)
         self.assert_only_ng("FeatureMap がある")
 
+    def test_file_name_published_as_the_artifact_name(self):
+        self.assertEqual(self.check(artifact("Architecture.html", HTML, kind="embedded_html"),
+                                    artifact("FeatureMap", feature_map(GOOD_ROW))), 1)
+        self.assert_only_ng("Architecture がある: 無い。あるのは Architecture.html")
+
     def test_artifact_left_on_an_old_commit_is_stale_not_missing(self):
         self.assertEqual(self.check(artifact("Architecture", HTML, commit=OLD),
                                     artifact("FeatureMap", feature_map(GOOD_ROW))), 1)

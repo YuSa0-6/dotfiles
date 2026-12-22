@@ -8,7 +8,8 @@
       公開する前のファイルを調べる。PR の head は GitHub から読む。
 
 公開は、PR の head を push し終えてから次のコマンドで行う。結び付く先は、その時点の head になる。
-  gh pr-artifact publish PR -R OWNER/REPO Architecture.html featuremap.md#FeatureMap
+  gh pr-artifact publish PR -R OWNER/REPO Architecture.html#Architecture featuremap.md#FeatureMap
+# の後ろが Artifact の名前になる。省くと Architecture.html のように拡張子まで名前に入る。
 PR の本文には、この 2 つの Artifact があることを一文で書く。
 
 終了コード: 0 = すべて ok、1 = NG がある、2 = 調べられなかった。
@@ -71,7 +72,7 @@ class CannotCheck(Exception):
 
 def main() -> int:
     args = parse_args()
-    context = None
+    context, names = None, []
     try:
         if args.files:
             pr = fetch_pull_request(args.repo, args.pr)
@@ -81,16 +82,17 @@ def main() -> int:
                 pending_pr = pool.submit(fetch_pull_request, args.repo, args.pr)
                 published = fetch_artifacts(args.repo, args.pr)
                 pr = pending_pr.result()
+            names = [item["name"] for item in published]
             architecture, feature_map, context = (pick(published, name, pr.head) for name in (*TYPES, CONTEXT))
     except CannotCheck as error:
         print(f"調べられませんでした: {error}", file=sys.stderr)
         return 2
 
     checks = [
-        *check_attached("Architecture", architecture, pr.head, bool(args.files)),
+        *check_attached("Architecture", architecture, pr.head, bool(args.files), names),
         *check_architecture(architecture),
-        *(check_attached(CONTEXT, context, pr.head, False) if context else []),
-        *check_attached("FeatureMap", feature_map, pr.head, bool(args.files)),
+        *(check_attached(CONTEXT, context, pr.head, False, names) if context else []),
+        *check_attached("FeatureMap", feature_map, pr.head, bool(args.files), names),
         *check_feature_map(feature_map, pr.head),
         check_pr_body(pr, bool(args.files)),
     ]
@@ -150,9 +152,10 @@ def pick(published: List[dict], name: str, head: str) -> Optional[Artifact]:
     return Artifact(type=best["type"], body=best["body"], commit=best["commitOid"] or "")
 
 
-def check_attached(name: str, artifact: Optional[Artifact], head: str, local: bool) -> List[Check]:
+def check_attached(name: str, artifact: Optional[Artifact], head: str, local: bool,
+                   names: List[str]) -> List[Check]:
     if artifact is None:
-        return [Check(f"{name} がある", False, "無い")]
+        return [Check(f"{name} がある", False, f"無い。あるのは {'、'.join(names) or '0 件'}")]
     expected = TYPES.get(name, "embedded_html")
     found = Check(f"{name} がある", artifact.type == expected,
                   artifact.type if artifact.type == expected else f"種類が {artifact.type}。{expected} で公開する")
