@@ -160,6 +160,7 @@ class CheckPrArtifacts(unittest.TestCase):
     def test_feature_map_without_the_six_columns(self):
         self.assertEqual(self.check_map("| 機能 | 結果 |\n|---|---|\n| 送信 | PASS |\n" + FORMAL), 1)
         self.assert_only_ng("FeatureMap に 6 列の表")
+        self.assertIn("--  PASS に head の SHA: 対象の行が無い", self.output)
 
     def test_formal_verification_must_be_mentioned(self):
         self.assertEqual(self.check_map(HEADER + GOOD_ROW), 1)

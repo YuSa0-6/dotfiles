@@ -243,6 +243,8 @@ def status_of(result: str) -> str:
 
 
 def every(name: str, rows: List[Row], accept) -> Check:
+    if not rows:
+        return Check(name, None, "対象の行が無い")
     bad = [row.line for row in rows if not accept(row)]
     lines = "、".join(map(str, bad[:8])) + (" ほか" if len(bad) > 8 else "")
     return Check(name, not bad, f"{len(rows) - len(bad)}/{len(rows)}" + (f"。無いのは {lines} 行目" if bad else ""))
