@@ -16,6 +16,7 @@
 - mise（グローバルのツール設定）
 - Git（`config`・`ignore`・push 前の検査のフック）
 - Homebrew（`Brewfile`）
+- 自作のコマンド（`bin/`。`check-pr-artifacts`は、PRに添えるArtifactが決まりどおりかを調べる）
 
 ## miseでセットアップ
 
@@ -96,6 +97,16 @@ WITHOUT_HOOK=1 git/tests/pre-push-betterleaks.sh   # フックを外すと「止
 ```
 
 別の場所のgitで試すときは`GIT_BIN`にパスを渡します。
+
+## PR の Artifact の検査
+
+`check-pr-artifacts`は、PRにArchitectureとFeatureMapのArtifactがあり、どちらもheadのコミットに結び付き、FeatureMapのPASSの行に実行したコマンドとSHAがあるかを調べます。読むだけで、Artifactは書き換えません。調べる項目と書式は`check-pr-artifacts --help`、作る理由と時点は`claude/rules/pr-artifacts.md`にあります。
+
+```sh
+check-pr-artifacts OWNER/REPO 123                                        # 公開済みのもの
+check-pr-artifacts OWNER/REPO 123 --files Architecture.html featuremap.md  # 公開する前のファイル
+bin/tests/check-pr-artifacts.py                                          # テスト
+```
 
 ## Rex
 
