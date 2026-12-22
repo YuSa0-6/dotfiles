@@ -14,6 +14,11 @@ stop() {
 local_ids=$(awk '$2 !~ /^0+$/ { print $2 }')
 [[ -z $local_ids ]] && exit 0
 
+for id in $local_ids; do
+  git rev-parse --quiet --verify "$id^{commit}" >/dev/null ||
+    stop "コミットを指さない ref（${id}）は検査できません。"
+done
+
 # 手元の追跡 ref は使わない。push 先の履歴を別の場所で書き換えたあとも、消したコミットを指し続けるため。
 remote_refs=$(git ls-remote --heads --tags "$remote_url") ||
   stop "push 先（リモート）の ref を読めないため、検査するコミットを決められません。"

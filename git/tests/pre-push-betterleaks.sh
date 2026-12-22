@@ -201,6 +201,13 @@ case_tag() {
   if ((status != 0)) && [[ $output == *"秘密情報を検出しました"* && -z $(remote_id refs/tags/v1) ]]; then ok "注釈つきタグで止まる"; else not_ok "注釈つきタグで止まる"; fi
 }
 
+case_blob_tag() {
+  new_repo blob-tag
+  git tag blob "$(git hash-object -w README.md)"
+  push origin blob
+  if ((status != 0)) && [[ $output == *"検査できません"* && -z $(remote_id refs/tags/blob) ]]; then ok "コミットを指さないタグで止まる"; else not_ok "コミットを指さないタグで止まる"; fi
+}
+
 # push 先だけにあるコミットを上書きする。push 先の ID は手元にない。
 case_force() {
   new_repo force
@@ -304,6 +311,7 @@ cases=(
   case_first
   case_refs
   case_tag
+  case_blob_tag
   case_force
   case_delete
   case_tree
