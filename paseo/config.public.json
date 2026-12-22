@@ -6,11 +6,62 @@
     },
     "providers": {
       "claude": {
-        "shownModels": [
-          "claude-opus-5-5",
-          "claude-fable-5-2",
-          "claude-sonnet-5-5",
-          "claude-haiku-5-5"
+        "additionalModels": [
+          {
+            "id": "opus",
+            "isDefault": true,
+            "label": "Opus（最新）",
+            "thinkingOptions": [
+              {
+                "id": "low",
+                "label": "Low"
+              },
+              {
+                "id": "medium",
+                "isDefault": true,
+                "label": "Medium"
+              },
+              {
+                "id": "high",
+                "label": "High"
+              },
+              {
+                "id": "xhigh",
+                "label": "Extra High"
+              },
+              {
+                "id": "max",
+                "label": "Max"
+              }
+            ]
+          },
+          {
+            "id": "sonnet",
+            "label": "Sonnet（最新）",
+            "thinkingOptions": [
+              {
+                "id": "low",
+                "label": "Low"
+              },
+              {
+                "id": "medium",
+                "isDefault": true,
+                "label": "Medium"
+              },
+              {
+                "id": "high",
+                "label": "High"
+              },
+              {
+                "id": "xhigh",
+                "label": "Extra High"
+              },
+              {
+                "id": "max",
+                "label": "Max"
+              }
+            ]
+          }
         ]
       },
       "codex": {
@@ -82,7 +133,8 @@
     "agentProfiles": [
       {
         "id": "agent_profile_coordinator",
-        "model": "claude-opus-5-5",
+        "modeId": "auto",
+        "model": "opus",
         "name": "Coordinator",
         "notes": "複数の担当に分ける依頼の入口。依頼を単位に分け、プロファイルを選んで担当を起動し、結果を確かめてまとめる。1つの worktree で済む変更には使わず、Opus High に直接頼む。",
         "provider": "claude",
@@ -100,7 +152,8 @@
       },
       {
         "id": "agent_profile_opus_high",
-        "model": "claude-opus-5-5",
+        "modeId": "auto",
+        "model": "opus",
         "name": "Opus High",
         "notes": "pstack の feature・refactoring・bug-fix・perf-issue・hillclimb。仕様が決まった変更を、1つの worktree で実装からテストまで仕上げる。読むだけのレビューには使わない。",
         "provider": "claude",
@@ -109,7 +162,8 @@
       },
       {
         "id": "agent_profile_opus_medium",
-        "model": "claude-opus-5-5",
+        "modeId": "auto",
+        "model": "opus",
         "name": "Opus Medium",
         "notes": "pstack の swarm workers と、arena・interrogate の Claude の席。範囲のはっきりした作業を並列に進めるときに、複数起動する。",
         "provider": "claude",
@@ -137,9 +191,9 @@
       },
       {
         "id": "agent_profile_sol_high",
-        "model": "openai-codex/gpt-6.2-sol",
-        "name": "Sol High",
-        "notes": "pstack の arena runners・cross-judge pool・interrogate reviewers の OpenAI の席。Claude が書いた変更の審査役。安くて速いので、仕様の決まった小さな実装にも使える。",
+        "model": "openai-codex/gpt-6.3-astra",
+        "name": "Astra High",
+        "notes": "pstack の arena runners・cross-judge pool・interrogate reviewers の OpenAI の席。Claude が書いた変更の審査役。",
         "provider": "pi",
         "systemPrompt": "役割はパネルの1席。依頼文が、runner、judge、reviewer のどれかを指定する。どの席でも、ほかの席の出力を読む前に自分の結論を出す。席を分ける目的は、独立した見方を得ることにある。\n\n- runner: 指定された出力場所の中で成果物を作る。検討した代替案と、退けた理由を短く添える。\n- judge: ファイルを変えない。候補を最後まで読み、全体の印象ではなく評価基準ごとに採点する。\n- reviewer: 変更を壊しにいく。指摘は1件ごとに、実際のコードに対する実行（失敗するテスト、再現スクリプト、コマンドの出力）で証明する。再現用のファイルは自分の worktree に置き、変更そのものは直さない。実行で証明できなかった懸念は、指摘とは分けて「未確認」として書く。",
         "thinkingOptionId": "high"
