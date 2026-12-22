@@ -86,7 +86,7 @@ agyは保存時に`settings.json`を置き換えるため、symlinkではなくc
 `~/.paseo/config.json`はPaseoアプリも書き換えるうえ、パスワードやプラグインレジストリの認証情報も同じファイルに入ります。そのためsymlinkにせず、公開する部分と非公開の部分に分けて管理します。
 
 - 公開する部分：`paseo/config.public.json`（プロバイダー定義、ツール設定、プロファイル、全エージェント共通の指示）
-- 非公開の部分：`~/.config/dotfiles-private/paseo/config.private.json`（`daemon.auth`・`pluginRegistries`・`plugins`・プロバイダーの`env`。認証情報と、マシンごとに違うプラグインの導入先が入る）。場所は環境変数`PASEO_PRIVATE_CONFIG`で変えられます。
+- 非公開の部分：`~/.config/dotfiles-private/paseo/config.private.json`（`daemon.auth`・`daemon.mcpServer`・`pluginRegistries`・`plugins`・プロバイダーの`env`。認証情報と、外のクライアントに開く設定やプラグインの導入先のようにマシンごとに違うものが入る）。場所は環境変数`PASEO_PRIVATE_CONFIG`で変えられます。
 
 ```sh
 mise run paseo:diff   # 実機の設定と合成結果の差分を見る

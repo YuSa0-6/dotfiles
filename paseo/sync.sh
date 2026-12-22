@@ -7,11 +7,12 @@ repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 public_file="$repo_dir/config.public.json"
 private_file="${PASEO_PRIVATE_CONFIG:-$HOME/.config/dotfiles-private/paseo/config.private.json}"
 live_file="${PASEO_HOME:-$HOME/.paseo}/config.json"
-# 最後に apply か echo "usage: $0 apply [--force]|pull|diff" >&2 をした時点の実機の内容。アプリでの変更を apply が消さないよう、これと比べる。
+# 最後に apply か pull をした時点の実機の内容。アプリでの変更を apply が消さないよう、これと比べる。
 seen_file="$live_file.seen"
 
 # 非公開側に置くキー。auth と pluginRegistries は秘密値、plugins はこのマシンでの導入先の絶対パスが入る。
-private_paths='[["daemon","auth"],["pluginRegistries"],["plugins"]]'
+# mcpServer はこのマシンを Paseo の外のクライアントに開く設定で、公開用の URL も入る。ほかのマシンには配らない。
+private_paths='[["daemon","auth"],["daemon","mcpServer"],["pluginRegistries"],["plugins"]]'
 
 # Paseo は ACP 接続のプロバイダーに appendSystemPrompt もプロファイルの systemPrompt も渡さない。
 # Devin が毎回読むファイルに、共通の指示と Devin のプロファイルの役割を書く。
@@ -35,7 +36,7 @@ main() {
     pull) pull ;;
     diff) show_diff ;;
     *)
-      echo "usage: $0 apply|pull|diff" >&2
+      echo "usage: $0 apply [--force]|pull|diff" >&2
       exit 64
       ;;
   esac
@@ -60,17 +61,21 @@ apply() {
 }
 
 pull() {
+  local public private
   [[ -f "$live_file" ]] || { echo "not found: $live_file" >&2; exit 66; }
-  mkdir -p "$(dirname "$private_file")"
-  jq -S --argjson paths "$private_paths" "$split_defs"'
+  # 実機の設定が壊れているときに2つのファイルを空にしないよう、両方を作り終えてから書く。
+  public="$(jq -S --argjson paths "$private_paths" "$split_defs"'
     delpaths($paths) | without_provider_env
-  ' "$live_file" >"$public_file"
-  jq -S --argjson paths "$private_paths" "$split_defs"'
+  ' "$live_file")"
+  private="$(jq -S --argjson paths "$private_paths" "$split_defs"'
     . as $live
     | reduce $paths[] as $p ({};
         ($live | getpath($p)) as $v | if $v == null then . else setpath($p; $v) end)
     | . * ($live | provider_env)
-  ' "$live_file" >"$private_file"
+  ' "$live_file")"
+  mkdir -p "$(dirname "$private_file")"
+  printf '%s\n' "$public" >"$public_file"
+  printf '%s\n' "$private" >"$private_file"
   chmod 600 "$private_file"
   remember_live
   echo "wrote $public_file"
