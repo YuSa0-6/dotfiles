@@ -14,7 +14,7 @@
 - Zsh
 - Neovim
 - mise（グローバルのツール設定）
-- Git（`config`・`ignore`）
+- Git（`config`・`ignore`・push 前の検査のフック）
 - Homebrew（`Brewfile`）
 
 ## miseでセットアップ
@@ -46,6 +46,56 @@ mise bootstrap status
 このリポジトリは公開しているので、push の前に`mise run leaks`で、履歴に秘密情報が入っていないかを[betterleaks](https://github.com/betterleaks/betterleaks)で調べます。
 
 コミットと push の前には、git フックが同じ検査を自動で実行します。フックは[hk](https://hk.jdx.dev/)が管理し、内容は`hk.pkl`にあります。コミット前はステージしたファイルを、push 前は push するコミットを調べ、秘密情報が見つかると止めます。クローンした直後に一度、`mise install && mise x -- hk install --mise`でフックを登録します。
+
+## push 前の秘密情報の検査
+
+このMacのどのリポジトリから push しても、push 先にまだないコミットをbetterleaksで調べ、検出があれば push を止めます。検査できなかったとき（betterleaksがない、設定を読めない、push 先の ref を読めない）も止めます。
+
+- `git/config`の`[hook "betterleaks"]`が、`git/hooks/pre-push-betterleaks`を呼びます。設定ファイルに書くフックなので、リポジトリの`.git/hooks`や`core.hooksPath`（huskyなど）と並んで動き、置き換えません。
+- 調べるコミットは、`git ls-remote`で push 先のブランチとタグを読んで決めます。push 済みの古い検出では止まりません。
+- リポジトリの最上位に`.betterleaks.toml`と`.betterleaksignore`があれば使います。どちらもbetterleaks 2系の形式で書きます。1系の形式の`.betterleaks.toml`は読めずに止まり、1系の形式の`.betterleaksignore`は効きません。
+
+**git 2.54以上が要ります。** 古いgitは設定を黙って無視するので、検査なしで push できてしまいます。macOSの`/usr/bin/git`（2.50.1）がこれに当たります。gitを内蔵するアプリは、そのgitの版で決まります。
+
+次の場合も検査を通りません。
+
+- `git push --no-verify`
+- マージコミットの中だけで足した内容（コンフリクトの解消など）、コミットとタグのメッセージ、64 MiBを超えるファイル、Git LFSの実体
+
+### 導入
+
+```sh
+brew bundle --file=Brewfile   # 新しい git を入れる
+exec zsh -l                   # PATH を読み直す
+git --version                 # 2.54 以上になっているか
+git hook list pre-push        # betterleaks が出るか（リポジトリの中で実行する）
+```
+
+`~/.config/git/config`は`mise bootstrap`がsymlinkにします。betterleaksは`mise/config.toml`で入ります。開いたままのアプリやエージェントは、起動し直すまで古いgitを使うことがあります。
+
+### 止まったとき
+
+検出したコミット、ファイル、規則、fingerprintが出ます。値は伏せます。
+
+- 本物の秘密情報なら、まずその値を無効にします。次に`git rebase -i`などで、履歴のコミットから消します。後のコミットで消しても、履歴に残るので止まります。
+- 誤検知なら、表示されたfingerprintをリポジトリの`.betterleaksignore`に1行で足します。
+
+### 戻し方
+
+```sh
+git config hook.betterleaks.enabled false   # このリポジトリだけ止める
+```
+
+すべてのリポジトリで止めるには、`git/config`の`[hook "betterleaks"]`の3行を消します。
+
+### テスト
+
+```sh
+git/tests/pre-push-betterleaks.sh
+WITHOUT_HOOK=1 git/tests/pre-push-betterleaks.sh   # フックを外すと「止まる」テストが失敗する
+```
+
+別の場所のgitで試すときは`GIT_BIN`にパスを渡します。
 
 ## Rex
 
