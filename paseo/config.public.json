@@ -101,12 +101,7 @@
         "description": "xAI's Grok Build agentic coding CLI with plan mode and parallel subagents. Requires a SuperGrok or X Premium+ subscription.",
         "env": {},
         "extends": "acp",
-        "label": "Grok",
-        "shownModels": [
-          "grok-4.7",
-          "grok-4.7-build-fast",
-          "grok-4.6"
-        ]
+        "label": "Grok"
       },
       "pi": {
         "paseoTools": {
