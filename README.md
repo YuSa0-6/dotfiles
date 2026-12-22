@@ -4,7 +4,7 @@
 
 管理対象：
 
-- Claude Codeの設定・テーマ・pstackの役割ごとのモデル設定（`rules/pstack-models.md`）
+- Claude Codeの設定・テーマ・pstackの役割ごとのモデル設定（`rules/pstack-models.md`）・PRに添えるArtifactの決まり（`rules/pr-artifacts.md`）
 - piの設定
 - Grok CLI（`config.toml`）
 - Rex（`init.lua`）
