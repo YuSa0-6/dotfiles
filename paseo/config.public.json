@@ -8,9 +8,9 @@
       "claude": {
         "additionalModels": [
           {
-            "id": "opus",
+            "id": "claude-opus-5-6",
             "isDefault": true,
-            "label": "Opus（最新）",
+            "label": "Opus 5.6",
             "thinkingOptions": [
               {
                 "id": "low",
@@ -36,8 +36,8 @@
             ]
           },
           {
-            "id": "sonnet",
-            "label": "Sonnet（最新）",
+            "id": "claude-sonnet-5-6",
+            "label": "Sonnet 5.6",
             "thinkingOptions": [
               {
                 "id": "low",
@@ -134,7 +134,7 @@
       {
         "id": "agent_profile_coordinator",
         "modeId": "auto",
-        "model": "opus",
+        "model": "claude-opus-5-6",
         "name": "Coordinator",
         "notes": "複数の担当に分ける依頼の入口。依頼を単位に分け、プロファイルを選んで担当を起動し、結果を確かめてまとめる。1つの worktree で済む変更には使わず、Opus High に直接頼む。",
         "provider": "claude",
@@ -153,7 +153,7 @@
       {
         "id": "agent_profile_opus_high",
         "modeId": "auto",
-        "model": "opus",
+        "model": "claude-opus-5-6",
         "name": "Opus High",
         "notes": "pstack の feature・refactoring・bug-fix・perf-issue・hillclimb。仕様が決まった変更を、1つの worktree で実装からテストまで仕上げる。読むだけのレビューには使わない。",
         "provider": "claude",
@@ -163,7 +163,7 @@
       {
         "id": "agent_profile_opus_medium",
         "modeId": "auto",
-        "model": "opus",
+        "model": "claude-opus-5-6",
         "name": "Opus Medium",
         "notes": "pstack の swarm workers と、arena・interrogate の Claude の席。並列に進める作業のうち、途中で判断が要るものと、Sonnet Medium では足りなかったものに使う。",
         "provider": "claude",
@@ -173,7 +173,7 @@
       {
         "id": "agent_profile_sonnet_medium",
         "modeId": "auto",
-        "model": "sonnet",
+        "model": "claude-sonnet-5-6",
         "name": "Sonnet Medium",
         "notes": "範囲と確かめ方が決まっている作業を並列に進めるときの第一候補。小さな実装、独立した動作確認、突き合わせ、小さな差分の点検に、複数起動する。Opus Medium より枠の消費が少ない。途中で判断が要る作業と、結果が足りなかったときのやり直しは、思考の段階を上げずに Opus Medium に頼む。原因の分からない不具合と範囲の広い実装は Opus High に頼む。",
         "provider": "claude",

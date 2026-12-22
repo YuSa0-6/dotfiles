@@ -96,7 +96,7 @@ mise run paseo:pull   # アプリで変えた設定を2つに分けて取り込�
 
 `paseo:apply`のあとは`paseo reload`で読み込み直します。動いているエージェントは起動時の設定のままなので、反映するには起動し直します。アプリで設定を変えたら、`paseo:apply`の前に`paseo:pull`で取り込みます。前回の`paseo:apply`か`paseo:pull`のあとで実機の設定が変わっていると、`paseo:apply`は書き込まずに止まります。アプリでの変更を捨てて上書きするときは`paseo/sync.sh apply --force`を使います。
 
-Claudeのプロファイルのうち、OpusとSonnetを使うものは別名の`opus`・`sonnet`を指定します。入っているClaude Codeが対応する最新のモデルで動くので、モデルが新しくなっても設定は変えません。
+Claudeのプロファイルは、`claude-opus-5-6`のように版を固定したモデルを指定します。別名の`opus`や`sonnet`は、Claude Codeを更新したときに中身のモデルが変わるので使いません。`agents.providers.claude.additionalModels`のOpus 5.6とSonnet 5.6は、Paseoの内蔵のモデル一覧に入るまでの手当てです。内蔵の一覧に入ったら消します。
 
 Paseoは、ACPでつなぐプロバイダー（DevinとGrok）に共通の指示とプロファイルのシステムプロンプトを渡しません。Devinには、`paseo:apply`が共通の指示とDevinのプロファイルの役割を`~/.config/devin/AGENTS.md`にも書いて届けます。このファイルはPaseoを通さずに使うDevinにも効きます。役割の段落は、依頼文が役割の名前を指定したときだけ適用するよう書いてあります。Grokには配っていません。
 
