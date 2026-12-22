@@ -1,0 +1,4 @@
+{
+  "id": "worker-label",
+  "requirements": { "paseo": ">=0.22.1" }
+}
