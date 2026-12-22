@@ -1,8 +1,8 @@
 {
-  "lastChangelogVersion": "1.10.0",
+  "lastChangelogVersion": "1.11.0",
   "theme": "light/dark",
-  "defaultProvider": "opencode-go",
-  "defaultModel": "gemini-4-argon",
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.3-astra",
   "defaultThinkingLevel": "low",
   "packages": [
     "npm:pi-pstack-adapter",
@@ -26,6 +26,7 @@
     "reasoningDrops": true
   },
   "enabledModels": [
+    "openai-codex/gpt-6.3-astra",
     "opencode-go/gemini-4-argon",
     "opencode-go/deepseek-*",
     "opencode-go/glm-*"
@@ -37,13 +38,15 @@
     "{\"source\":\"npm:pi-pstack-adapter\",\"scope\":\"user\"}": "0.14.0",
     "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0",
     "{\"source\":\"npm:pi-web-access@0.48.0\",\"scope\":\"user\"}": "0.48.0",
-    "{\"source\":\"git:github.com/nicobailon/visual-explainer@v0.16.0\",\"scope\":\"user\"}": "0.16.0"
+    "{\"source\":\"git:github.com/nicobailon/visual-explainer@v0.16.0\",\"scope\":\"user\"}": "0.16.0",
+    "{\"source\":\"npm:@howaboua/pi-codex-conversion\",\"scope\":\"user\"}": "5.4.3"
   },
   "defaultProjectTrust": "always",
   "modelThinkingLevels": {
     "openai-codex/gpt-6.2-sol": "high",
     "openai-codex/gpt-5.6-luna": "xhigh",
-    "openai-codex/gpt-6.2-astra": "high"
+    "openai-codex/gpt-6.2-astra": "high",
+    "openai-codex/gpt-6.3-astra": "high"
   },
   "treeFilterMode": "all"
 }
