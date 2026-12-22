@@ -21,7 +21,6 @@
 
 長く使うブランチでは、先に専用の Git worktree を作り、そのパスを `cwd` に渡す案がある。
 通常の子を使う場合でも、[自動管理の worktree](https://github.com/nicobailon/pi-subagents/blob/f8248a7d0851df3dec8313764bd0be89d261003d/docs/workflows.md#worktree-isolation) は実行後に片付けられる場合がある。
-既存の [rexco](../agent/skills/rexco/scripts/rexco.sh#L216) は `--wt` の子に push を禁止しているため、そのまま PR 修正担当にはできない。
 
 ## 用途別の拡張候補
 

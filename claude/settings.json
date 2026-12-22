@@ -30,18 +30,6 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "w=\"$HOME/.claude/skills/rexco/scripts/rexco-watch.sh\"; [ -x \"$w\" ] || exit 0; exec \"$w\"",
-            "timeout": 3600,
-            "async": true,
-            "asyncRewake": true
-          }
-        ]
-      },
-      {
         "matcher": "",
         "hooks": [
           {

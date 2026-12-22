@@ -7,8 +7,8 @@
 
 ## まず、送信しないで見る
 
-親の Pi で `/leaf` を入力する。このセッションの現在の会話ブランチで `watch_rexco` に登録した `spawn --wt` の作業場所を選べる。完了後も `finish` するまで対象。起動元・担当・Git ブランチ・作業場所の実体が一致する候補がなければ、現在のディレクトリの差分が開く。
-`/leaf open README.md` ならファイルを読める。パスは選んだ作業場所が起点で、空白もそのまま入力する。
+親の Pi で `/leaf` を入力すると、現在のディレクトリの差分が開く。
+`/leaf open README.md` ならファイルを読める。パスは現在のディレクトリが起点で、空白もそのまま入力する。
 どちらも現在のペインを二分し、右側の Pi にフォーカスを残す。もう一度実行するとさらに分割されるので、不要な閲覧ペインは `q` で閉じる。
 
 Pi 以外でも `Cmd+Shift+P` → `Leaf: Open Left Half` で左半分にファイル選択画面を開ける。
@@ -16,7 +16,7 @@ Pi 以外でも `Cmd+Shift+P` → `Leaf: Open Left Half` で左半分にファ�
 
 ```sh
 # 親のペインを起点に、担当の作業場所だけを指定。値は実際の絶対パスに置き換える。
-wt=/absolute/path/to/rexco-worktree
+wt=/absolute/path/to/worktree
 rex split -b "$REX_BLOCK" -c "$wt" --split=left --ratio 50 --focus=false -- leaf diff --branch
 ```
 
@@ -63,7 +63,7 @@ leaf review --print --branch
 未回答で閉じても終了コードは 0 になり得る。承認は本文で確認する。
 
 `leaf agents` で Pi を選んでも複数の Pi を識別できない。自動選択はフォーカス中、同じ Window、ほかの Window の順で候補を探す。選んだ CLI が開いていないと新規起動する場合もある。
-`--reply-to` で宛先を固定しても、端末への貼り付けは `rexco send` の受領確認を通らない。判断への回答は親の Pi で確認してから `rexco send` を使う。
+`--reply-to` で宛先を固定しても端末への貼り付けなので、届いたかどうかは相手の画面で確かめる。
 
 出典：[判定の返却](https://github.com/DeepanshuMishraa/leaf/blob/v0.21.0/src/margin.rs#L448-L509)、[未回答時](https://github.com/DeepanshuMishraa/leaf/blob/v0.21.0/src/margin.rs#L625-L681)、[担当の選択](https://github.com/DeepanshuMishraa/leaf/blob/v0.21.0/src/agent.rs#L776-L805)、[端末への送信と分割](https://github.com/DeepanshuMishraa/leaf/blob/v0.21.0/src/agent.rs#L1025-L1126)、`leaf plan --help`、`leaf review --help`。
 
@@ -75,4 +75,4 @@ leaf review --print --branch
 - [0.21.1](https://github.com/DeepanshuMishraa/leaf/releases/tag/v0.21.1) 以降は開いている PR の状態が [Rex のタブとセッション選択画面](https://github.com/DeepanshuMishraa/leaf/pull/164)に出る。一覧・コード差分・終了時には消えるので、PR の継続監視とは用途が違う。UI 案を並べる `leaf design` も追加された。
 - 調査時の最新 [0.21.2](https://github.com/DeepanshuMishraa/leaf/releases/tag/v0.21.2) では、[ローカル差分の行で `e`](https://github.com/DeepanshuMishraa/leaf/pull/171) を押すと右にエディターが開く。担当が編集中のファイルは同時に直さない。
 
-検証範囲：実際の Leaf 0.21.0 と模擬 Rex で、非 TTY の `plan`・`review` 各4ケース（通常の宛先、`--wait` 回答、`--wait` 未回答、`--print` 回答）を確認。更新後は隔離した実機の Rex、Pi（模擬モデル）、Leaf 0.21.2 でペインの位置・フォーカス、旧拡張での作業場所の選択、計画・変更レビューの判定表示を確認。GitHub 投稿は未検証。
+検証範囲：実際の Leaf 0.21.0 と模擬 Rex で、非 TTY の `plan`・`review` 各4ケース（通常の宛先、`--wait` 回答、`--wait` 未回答、`--print` 回答）を確認。更新後は隔離した実機の Rex、Pi（模擬モデル）、Leaf 0.21.2 でペインの位置・フォーカス、計画・変更レビューの判定表示を確認。GitHub 投稿は未検証。

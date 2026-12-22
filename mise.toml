@@ -20,14 +20,12 @@ hk = "latest"
 "~/.pi/agent/settings.json" = { source = "pi/agent/settings.json", mode = "symlink" }
 "~/.pi/agent/keybindings.json" = { source = "pi/agent/keybindings.json", mode = "symlink" }
 "~/.pi/agent/extensions/focus.ts" = { source = "pi/agent/extensions/focus.ts", mode = "symlink" }
-"~/.pi/agent/extensions/rexco" = { source = "pi/agent/extensions/rexco", mode = "symlink" }
-"~/.pi/agent/skills" = { source = "pi/agent/skills", mode = "symlink" }
+"~/.pi/agent/extensions/leaf.ts" = { source = "pi/agent/extensions/leaf.ts", mode = "symlink" }
 "~/.claude/settings.json" = { source = "claude/settings.json", mode = "symlink" }
 "~/.claude/statusline.sh" = { source = "claude/statusline.sh", mode = "symlink" }
 "~/.claude/keybindings.json" = { source = "claude/keybindings.json", mode = "symlink" }
 "~/.claude/rules/pstack-models.md" = { source = "claude/rules/pstack-models.md", mode = "symlink" }
 "~/.claude/rules/pr-artifacts.md" = { source = "claude/rules/pr-artifacts.md", mode = "symlink" }
-"~/.claude/skills/rexco" = { source = "pi/agent/skills/rexco", mode = "symlink" }
 "~/.claude/themes/cappuccino-light.json" = { source = "claude/themes/cappuccino-light.json", mode = "symlink" }
 "~/.claude/themes/catppuccin-latte.json" = { source = "claude/themes/catppuccin-latte.json", mode = "symlink" }
 
