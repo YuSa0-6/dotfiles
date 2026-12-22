@@ -12,6 +12,8 @@ CHECKER = Path(__file__).resolve().parents[1] / "check-pr-artifacts"
 HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 OLD = "0f1e2d3c4b5a69788796a5b4c3d2e1f001234567"
 HTML = "<!DOCTYPE html><html><body><p>この PR で構成の変更なし</p></body></html>"
+CONTEXT_HTML = "<!DOCTYPE html><p>配信基盤</p><p>この PR で中が変わる</p>"
+ZOOMED_HTML = "<!DOCTYPE html><h1>レベル 2</h1><p>レベル 1 の「配信 基盤」の中</p><p>この PR</p>"
 HEADER = "| 機能 / 下位機能 | 入口 | 検証の種類 | 検証の中身 | 結果 | 証拠 |\n|---|---|---|---|---|---|\n"
 GOOD_ROW = "| 送信できる | `/form` | e2e | form.spec.ts | PASS。`pnpm test form`、a1b2c3d、3 件 | [CI](https://example.com/1) |"
 FORMAL = "\n\nすべて未検証（形式）。設定だけの変更のため。\n"
@@ -19,6 +21,7 @@ FORMAL = "\n\nすべて未検証（形式）。設定だけの変更のため。
 FAKE_GH = """#!/bin/sh
 case "$1 $2" in
   "pr view") cat "$FAKE/pr.json" ;;
+  "api repos/o/r/pulls/1/files?per_page=100") cat "$FAKE/files.json" ;;
   "pr-artifact list")
     case " $* " in *" --commit all "*) cat "$FAKE/artifacts.json" ;; *) echo '[]' ;; esac ;;
   *) echo "想定外の呼び出し: $*" >&2; exit 9 ;;
@@ -59,7 +62,10 @@ class CheckPrArtifacts(unittest.TestCase):
         self.output = done.stdout + done.stderr
         return done.returncode
 
-    def check(self, *artifacts, body="Architecture と FeatureMap を Artifact に置いた。"):
+    def check(self, *artifacts, body="Architecture と FeatureMap を Artifact に置いた。",
+              changed=("src/form.ts",)):
+        # 1 件ずつのページに分け、最後のページまで読むことも確かめる。
+        (self.root / "files.json").write_text(json.dumps([[{"filename": name}] for name in changed]))
         (self.root / "pr.json").write_text(json.dumps({"headRefOid": HEAD, "body": body}))
         (self.root / "artifacts.json").write_text(json.dumps(artifacts))
         return self.run_checker()
@@ -93,10 +99,36 @@ class CheckPrArtifacts(unittest.TestCase):
                                     artifact("FeatureMap", feature_map(GOOD_ROW))), 1)
         self.assert_only_ng("Architecture が head に結び付く: 0f1e2d3")
 
-    def test_context_diagram_is_optional_but_must_not_be_stale(self):
-        self.assertEqual(self.check(artifact("Architecture", HTML), artifact("FeatureMap", feature_map(GOOD_ROW)),
-                                    artifact("Architecture-context", HTML, commit=OLD, kind="embedded_html")), 1)
-        self.assert_only_ng("Architecture-context が head に結び付く")
+    def check_levels(self, level1, level2=ZOOMED_HTML, changed=("README.md", "envs/stg/vpc.tf"), commit=HEAD):
+        diagrams = [artifact("Architecture", level2), artifact("FeatureMap", feature_map(GOOD_ROW))]
+        if level1:
+            diagrams.append(artifact("Architecture-context", level1, commit=commit, kind="embedded_html"))
+        return self.check(*diagrams, changed=changed)
+
+    def test_infrastructure_pr_needs_level_1(self):
+        for name in ("envs/stg/vpc.tf", "stg.tfvars", "tests/vpc.tftest.hcl"):
+            with self.subTest(name):
+                self.assertEqual(self.check_levels(None, changed=("README.md", name)), 1)
+                self.assert_only_ng("Architecture-context がある: 無い")
+
+    def test_infrastructure_pr_with_both_levels_passes(self):
+        self.assertEqual(self.check_levels(CONTEXT_HTML), 0, self.output)
+
+    def test_other_pr_is_reminded_about_level_1_without_failing(self):
+        self.assertEqual(self.check_levels(None, changed=("docs/terraform.md",)), 0, self.output)
+        self.assertIn("--  Architecture-context がある", self.output)
+
+    def test_level_1_left_on_an_old_commit(self):
+        for changed in ("envs/stg/vpc.tf", "src/form.ts"):
+            with self.subTest(changed):
+                self.assertEqual(self.check_levels(CONTEXT_HTML, changed=(changed,), commit=OLD), 1)
+                self.assert_only_ng("Architecture-context が head に結び付く")
+
+    def test_level_2_must_name_a_box_that_level_1_has(self):
+        self.assertEqual(self.check_levels(CONTEXT_HTML, level2=HTML), 1)
+        self.assert_only_ng("レベル 1 の箱から Architecture へ辿れる: Architecture に")
+        self.assertEqual(self.check_levels(CONTEXT_HTML.replace("配信基盤", "受付")), 1)
+        self.assert_only_ng("レベル 1 の箱から Architecture へ辿れる: 「配信基盤」が")
 
     def test_same_name_from_two_people_uses_the_one_on_head(self):
         self.assertEqual(self.check(artifact("Architecture", HTML),
@@ -183,6 +215,11 @@ class CheckPrArtifacts(unittest.TestCase):
         markdown.write_text(feature_map(GOOD_ROW))
         self.assertEqual(self.run_checker("--files", html, markdown), 0, self.output)
         self.assertIn("--  Architecture が head に結び付く: 公開前", self.output)
+        context = self.root / "c.html"
+        context.write_text(CONTEXT_HTML)
+        html.write_text(ZOOMED_HTML)
+        self.assertEqual(self.run_checker("--files", html, markdown, "--context", context), 0, self.output)
+        self.assertIn("ok  レベル 1 の箱から Architecture へ辿れる", self.output)
 
     def test_unreadable_pr_is_not_reported_as_missing(self):
         self.assertEqual(self.run_checker(), 2)

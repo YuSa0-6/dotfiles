@@ -1,18 +1,25 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
+# env python3 だと、mise で信頼していないフォルダでは shim が終了コード 1 で落ち、NG と見分けられない。
 """PR の Architecture と FeatureMap が、決まりどおりにそろっているかを調べる。読むだけで、何も書き換えない。
 
 使い方:
   check-pr-artifacts OWNER/REPO PR
       公開済みの Artifact を調べる。
-  check-pr-artifacts OWNER/REPO PR --files Architecture.html featuremap.md
-      公開する前のファイルを調べる。PR の head は GitHub から読む。
+  check-pr-artifacts OWNER/REPO PR --files Architecture.html featuremap.md [--context Architecture-context.html]
+      公開する前のファイルを調べる。PR の head と変更したファイルは GitHub から読む。
 
 公開は、PR の head を push し終えてから次のコマンドで行う。結び付く先は、その時点の head になる。
   gh pr-artifact publish PR -R OWNER/REPO Architecture.html#Architecture featuremap.md#FeatureMap
 # の後ろが Artifact の名前になる。省くと Architecture.html のように拡張子まで名前に入る。
+レベル 1 の図も載せるときは、Architecture-context.html#Architecture-context を先頭に足す。
 PR の本文には、この 2 つの Artifact があることを一文で書く。
 
 終了コード: 0 = すべて ok、1 = NG がある、2 = 調べられなかった。
+
+レベル 1 の図（Architecture-context）は、.tf .tfvars .hcl .tofu などを変える PR では必ず要る。
+ほかの PR でも、あれば同じように調べる。Architecture には、題か副題に
+  レベル 1 の「X」の中
+と書く。X は、レベル 1 の図でこの枠に当たる箱の名前。
 
 FeatureMap で調べる表は、見出しに次の 6 列がすべてあるもの。
   機能 / 下位機能 | 入口 | 検証の種類 | 検証の中身 | 結果 | 証拠
@@ -34,7 +41,8 @@ from typing import List, Optional
 
 COLUMNS = ("機能", "入口", "検証の種類", "検証の中身", "結果", "証拠")
 TYPES = {"Architecture": "embedded_html", "FeatureMap": "generic"}
-CONTEXT = "Architecture-context"  # C4 のレベル 1。要るかどうかは PR によるので、無くても NG にしない
+CONTEXT = "Architecture-context"  # C4 のレベル 1
+INFRA = (".tf", ".tf.json", ".tfvars", ".tfvars.json", ".hcl", ".tofu")
 MARK = {True: "ok", False: "NG", None: "--"}
 
 
@@ -49,6 +57,7 @@ class Artifact:
 class PullRequest:
     head: str
     body: str
+    infra: bool
 
 
 @dataclass
@@ -72,16 +81,17 @@ class CannotCheck(Exception):
 
 def main() -> int:
     args = parse_args()
-    context, names = None, []
+    local, names = bool(args.files), []
     try:
-        if args.files:
-            pr = fetch_pull_request(args.repo, args.pr)
+        with ThreadPoolExecutor() as pool:
+            pending_infra = pool.submit(changes_infra, args.repo, args.pr)
+            pending_artifacts = None if local else pool.submit(fetch_artifacts, args.repo, args.pr)
+            pr = fetch_pull_request(args.repo, args.pr, pending_infra)
+        if local:
             architecture, feature_map = (read_local(name, path) for name, path in zip(TYPES, args.files))
+            context = read_local(CONTEXT, args.context) if args.context else None
         else:
-            with ThreadPoolExecutor() as pool:
-                pending_pr = pool.submit(fetch_pull_request, args.repo, args.pr)
-                published = fetch_artifacts(args.repo, args.pr)
-                pr = pending_pr.result()
+            published = pending_artifacts.result()
             names = [item["name"] for item in published]
             architecture, feature_map, context = (pick(published, name, pr.head) for name in (*TYPES, CONTEXT))
     except CannotCheck as error:
@@ -89,15 +99,15 @@ def main() -> int:
         return 2
 
     checks = [
-        *check_attached("Architecture", architecture, pr.head, bool(args.files), names),
-        *check_architecture(architecture),
-        *(check_attached(CONTEXT, context, pr.head, False, names) if context else []),
-        *check_attached("FeatureMap", feature_map, pr.head, bool(args.files), names),
+        *check_context(context, architecture, pr, local, names),
+        *check_attached("Architecture", architecture, pr.head, local, names),
+        *check_diagram("Architecture", architecture),
+        *check_attached("FeatureMap", feature_map, pr.head, local, names),
         *check_feature_map(feature_map, pr.head),
-        check_pr_body(pr, bool(args.files)),
+        check_pr_body(pr, local),
     ]
     failed = sum(check.ok is False for check in checks)
-    print(f"{args.repo}#{args.pr} head {pr.head[:7]}{'（公開前のファイル）' if args.files else ''}")
+    print(f"{args.repo}#{args.pr} head {pr.head[:7]}{'（公開前のファイル）' if local else ''}")
     for check in checks:
         print(f"{MARK[check.ok]}  {check.name}: {check.detail}")
     print(f"結果: {f'NG {failed} 件' if failed else 'すべて ok'}")
@@ -109,12 +119,22 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("repo", metavar="OWNER/REPO")
     parser.add_argument("pr", metavar="PR", type=int)
     parser.add_argument("--files", nargs=2, metavar=("HTML", "MD"), type=Path)
-    return parser.parse_args()
+    parser.add_argument("--context", metavar="HTML", type=Path, help="レベル 1 の図。--files と一緒に使う")
+    args = parser.parse_args()
+    if args.context and not args.files:
+        parser.error("--context は --files と一緒に使う")
+    return args
 
 
-def fetch_pull_request(repo: str, number: int) -> PullRequest:
+def fetch_pull_request(repo: str, number: int, pending_infra) -> PullRequest:
     data = gh("pr", "view", str(number), "-R", repo, "--json", "headRefOid,body")
-    return PullRequest(head=data["headRefOid"], body=data["body"])
+    return PullRequest(head=data["headRefOid"], body=data["body"], infra=pending_infra.result())
+
+
+def changes_infra(repo: str, number: int) -> bool:
+    # gh pr view の files は 100 件で切れるので、API を最後のページまで読む。
+    pages = gh("api", f"repos/{repo}/pulls/{number}/files?per_page=100", "--paginate", "--slurp")
+    return any(item["filename"].endswith(INFRA) for page in pages for item in page)
 
 
 def fetch_artifacts(repo: str, number: int) -> List[dict]:
@@ -125,7 +145,8 @@ def fetch_artifacts(repo: str, number: int) -> List[dict]:
 
 def gh(*args: str):
     try:
-        done = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60)
+        # gh も mise の shim のことがあるので、設定を信頼済みのホームから呼ぶ。
+        done = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60, cwd=Path.home())
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CannotCheck(f"gh {args[0]} を実行できない（{error}）")
     if done.returncode != 0:
@@ -138,7 +159,7 @@ def gh(*args: str):
 
 def read_local(name: str, path: Path) -> Artifact:
     try:
-        return Artifact(type=TYPES[name], body=path.read_text(encoding="utf-8"), commit=None)
+        return Artifact(type=TYPES.get(name, "embedded_html"), body=path.read_text(encoding="utf-8"), commit=None)
     except (OSError, UnicodeDecodeError) as error:
         raise CannotCheck(f"{path} を読めない（{error}）")
 
@@ -150,6 +171,25 @@ def pick(published: List[dict], name: str, head: str) -> Optional[Artifact]:
         return None
     best = max(named, key=lambda item: (item["commitOid"] == head, item["updatedAt"]))
     return Artifact(type=best["type"], body=best["body"], commit=best["commitOid"] or "")
+
+
+def check_context(context: Optional[Artifact], architecture: Optional[Artifact], pr: PullRequest,
+                  local: bool, names: List[str]) -> List[Check]:
+    if context is None and not pr.infra:
+        return [Check(f"{CONTEXT} がある", None, "無い。インフラの変更は無いが、初めて読む人が見る PR なら要る")]
+    checks = [*check_attached(CONTEXT, context, pr.head, local, names), *check_diagram(CONTEXT, context)]
+    if context and architecture:
+        checks.append(check_zoom(visible_text(context.body), visible_text(architecture.body)))
+    return checks
+
+
+def check_zoom(level1: str, level2: str) -> Check:
+    name = "レベル 1 の箱から Architecture へ辿れる"
+    parent = re.search(r"レベル1の「(.+?)」の中", level2)
+    if not parent:
+        return Check(name, False, "Architecture に「レベル 1 の「X」の中」と書いていない")
+    found = parent[1] in level1
+    return Check(name, found, f"「{parent[1]}」" + ("" if found else f"が {CONTEXT} に無い"))
 
 
 def check_attached(name: str, artifact: Optional[Artifact], head: str, local: bool,
@@ -166,19 +206,23 @@ def check_attached(name: str, artifact: Optional[Artifact], head: str, local: bo
     return [found, Check(f"{name} が head に結び付く", bound, commit if bound else f"{commit}。head は {head[:7]}")]
 
 
-def check_architecture(artifact: Optional[Artifact]) -> List[Check]:
+def check_diagram(name: str, artifact: Optional[Artifact]) -> List[Check]:
     if artifact is None:
         return []
     start = artifact.body.lstrip("\ufeff \t\r\n")
     is_html = start.lower().startswith("<!doctype html")
-    drawn = re.sub(r"(?s)<!--.*?-->|<(style|script|title)\b.*?</\1>|<[^>]+>", " ", artifact.body)
-    marked = re.search(r"この\s*PR", html.unescape(drawn)) is not None
+    marked = "このPR" in visible_text(artifact.body)
     return [
-        Check("Architecture が HTML だけ", is_html,
+        Check(f"{name} が HTML だけ", is_html,
               "<!DOCTYPE html> で始まる" if is_html else
               f"先頭が {start[:40]!r}。公開済みの本文は gh pr-artifact view PR 番号 --json body --jq .body で取り出す"),
-        Check("Architecture に「この PR」の印", marked, "ある" if marked else "図の中の文字に無い"),
+        Check(f"{name} に「この PR」の印", marked, "ある" if marked else "図の中の文字に無い"),
     ]
+
+
+def visible_text(body: str) -> str:
+    drawn = re.sub(r"(?s)<!--.*?-->|<(style|script|title)\b.*?</\1>|<[^>]+>", " ", body)
+    return re.sub(r"\s+", "", html.unescape(drawn))
 
 
 def check_feature_map(artifact: Optional[Artifact], head: str) -> List[Check]:
