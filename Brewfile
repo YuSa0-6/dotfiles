@@ -1,3 +1,4 @@
+brew "git"
 brew "sqlite"
 cask "1password-cli"
 cask "docker-desktop"

@@ -19,3 +19,7 @@
 	rebase = true
 [rebase]
 	autoStash = true
+# git 2.54 以上で動く。古い git は、この設定を黙って無視する。
+[hook "betterleaks"]
+	event = pre-push
+	command = "\"$(dirname \"$(readlink -f ~/.config/git/config)\")/hooks/pre-push-betterleaks\""

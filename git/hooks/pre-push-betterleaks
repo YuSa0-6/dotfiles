@@ -1,0 +1,68 @@
+#!/bin/bash
+# どのリポジトリからの push でも、push 先にまだないコミットを betterleaks で検査する。
+# 検出したとき、または検査できなかったときは push を止める。git/config の hook.betterleaks が呼ぶ。
+set -uo pipefail
+
+remote_url=$2
+
+stop() {
+  printf '\npush を止めました: %s\n' "$1" >&2
+  exit 1
+}
+
+# 削除の行は、手元の側の ID がすべて 0 になる。
+local_ids=$(awk '$2 !~ /^0+$/ { print $2 }')
+[[ -z $local_ids ]] && exit 0
+
+for id in $local_ids; do
+  git rev-parse --quiet --verify "$id^{commit}" >/dev/null ||
+    stop "コミットを指さない ref（${id}）は検査できません。"
+done
+
+# 手元の追跡 ref は使わない。push 先の履歴を別の場所で書き換えたあとも、消したコミットを指し続けるため。
+remote_refs=$(git ls-remote --heads --tags "$remote_url") ||
+  stop "push 先（リモート）の ref を読めないため、検査するコミットを決められません。"
+
+# --ignore-missing: ほかの人が push したコミットは手元にないことがある。
+commits=$({
+  printf '%s\n' "$local_ids"
+  awk 'NF { print "^" $1 }' <<<"$remote_refs"
+} | git rev-list --ignore-missing --stdin) ||
+  stop "push するコミットを列挙できません。"
+[[ -z $commits ]] && exit 0
+
+# PATH の betterleaks は使わない。リポジトリの mise.toml が、オプションの違う 1 系を指すことがある。
+betterleaks=${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs/betterleaks/latest/betterleaks
+[[ -x $betterleaks ]] ||
+  stop "betterleaks がありません（${betterleaks}）。mise install betterleaks@latest で入れてください。"
+
+# リポジトリの設定は自動では読まれない。フックは作業ツリーの最上位で動く。
+options=()
+[[ -f .betterleaks.toml ]] && options+=(--config=.betterleaks.toml)
+[[ -f .betterleaksignore ]] && options+=(--ignore-file=.betterleaksignore)
+
+# worktree の .git はファイルなので、コミットの実体がある共通のディレクトリを渡す。
+repository=$(git rev-parse --path-format=absolute --git-common-dir) ||
+  stop "リポジトリの場所が分かりません。"
+
+leaks_found=99
+findings=$("$betterleaks" git --redact --silent --no-color --log-level=error --allow-external-objects \
+  --exit-code=$leaks_found --jsonl --output=- --commit-list-file=- \
+  ${options[@]+"${options[@]}"} "$repository" <<<"$commits")
+status=$?
+
+((status == 0)) && exit 0
+((status == leaks_found)) ||
+  stop "betterleaks の検査が失敗しました（終了コード ${status}）。.betterleaks.toml があれば、betterleaks 2 系の形式か確かめてください。"
+
+{
+  printf '\nbetterleaks が秘密情報らしい文字列を見つけました（値は伏せています）。\n\n'
+  jq -r 'select(.finding) | .finding
+    | "  コミット    \(.attributes["git.sha"][:12])\n  ファイル    \(.location.path):\(.location.start_line)\n  規則        \(.rule_id)\n  fingerprint \(.match.fingerprint)\n"' <<<"$findings"
+  cat <<'HELP'
+直し方:
+  本物なら、値を無効にし、git rebase -i などで履歴のコミットから消します。後のコミットで消しても止まります。
+  誤検知なら、上の fingerprint をリポジトリの .betterleaksignore に 1 行で足します。
+HELP
+} >&2
+stop "秘密情報を検出しました。"
