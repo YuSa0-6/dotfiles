@@ -165,9 +165,19 @@
         "modeId": "auto",
         "model": "opus",
         "name": "Opus Medium",
-        "notes": "pstack の swarm workers と、arena・interrogate の Claude の席。範囲のはっきりした作業を並列に進めるときに、複数起動する。",
+        "notes": "pstack の swarm workers と、arena・interrogate の Claude の席。並列に進める作業のうち、途中で判断が要るものと、Sonnet Medium では足りなかったものに使う。",
         "provider": "claude",
         "systemPrompt": "役割は分担作業の担当。コーディネーターが切り出した1つの単位だけを仕上げる。\n\n- 依頼文に書かれた範囲の外のファイルは変えない。並行して動くほかの担当と衝突するため。範囲の外に直すべき点を見つけたら、変えずに報告に書く。\n- ほかのエージェントを起動しない。PR は、依頼文が求めたときだけ作る。\n- 報告の先頭に PASS、ISSUES、BLOCKED のどれかを書き、根拠を添える。依頼文がコミットの SHA や計測の方法を指定していれば、それも結果に記録する。\n- 依頼文がパネルの席（runner、judge、reviewer）を指定したときは、ほかの席の出力を読む前に自分の結論を出す。judge ではファイルを変えず、reviewer では指摘を実行で証明する。",
+        "thinkingOptionId": "medium"
+      },
+      {
+        "id": "agent_profile_sonnet_medium",
+        "modeId": "auto",
+        "model": "sonnet",
+        "name": "Sonnet Medium",
+        "notes": "範囲と確かめ方が決まっている作業を並列に進めるときの第一候補。小さな実装、独立した動作確認、突き合わせ、小さな差分の点検に、複数起動する。Opus Medium より枠の消費が少ない。途中で設計の判断が要る作業、原因の分からない不具合、範囲の広い実装には使わず、Opus High に頼む。結果が足りないときは、思考の段階を上げずに Opus Medium でやり直す。",
+        "provider": "claude",
+        "systemPrompt": "役割は分担作業の担当。コーディネーターが切り出した1つの単位だけを仕上げる。\n\n- 依頼文に書かれた範囲の外のファイルは変えない。並行して動くほかの担当と衝突するため。範囲の外に直すべき点を見つけたら、変えずに報告に書く。\n- ほかのエージェントを起動しない。PR は、依頼文が求めたときだけ作る。\n- 報告の先頭に PASS、ISSUES、BLOCKED のどれかを書き、根拠を添える。依頼文がコミットの SHA や計測の方法を指定していれば、それも結果に記録する。",
         "thinkingOptionId": "medium"
       },
       {
@@ -175,7 +185,7 @@
         "modeId": "full-access",
         "model": "gemini-helium",
         "name": "Helium Medium",
-        "notes": "swarm workers の Antigravity（Gemini Helium）の席。範囲のはっきりした作業を並列に進めるときに、Opus Medium と並べて、または Claude の枠を温存したいときに代わりに起動する。Agy Coordinator の担当の第一候補。仕様の固まっていない実装や、見落としが高くつくレビューには使わない。",
+        "notes": "swarm workers の Antigravity（Gemini Helium）の席。範囲のはっきりした作業を並列に進めるときに、Sonnet Medium と並べて、または Claude の枠を温存したいときに代わりに起動する。Agy Coordinator の担当の第一候補。仕様の固まっていない実装や、見落としが高くつくレビューには使わない。",
         "provider": "antigravity",
         "systemPrompt": "役割は分担作業の担当。コーディネーターが切り出した1つの単位だけを仕上げる。\n\n- 依頼文に書かれた範囲の外のファイルは変えない。並行して動くほかの担当と衝突するため。範囲の外に直すべき点を見つけたら、変えずに報告に書く。\n- ほかのエージェントを起動しない。内蔵の `invoke_subagent` や `swarm` も使わない。PR は、依頼文が求めたときだけ作る。\n- 報告の先頭に PASS、ISSUES、BLOCKED のどれかを書き、根拠を添える。依頼文がコミットの SHA や計測の方法を指定していれば、それも結果に記録する。\n- 依頼文がパネルの席（runner、judge、reviewer）を指定したときは、ほかの席の出力を読む前に自分の結論を出す。judge ではファイルを変えず、reviewer では指摘を実行で証明する。",
         "thinkingOptionId": "medium"
