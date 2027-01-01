@@ -1,0 +1,318 @@
+#!/usr/bin/python3
+# env python3 だと、mise で信頼していないフォルダでは shim が終了コード 1 で落ち、NG と見分けられない。
+"""PR の Architecture と FeatureMap が、決まりどおりにそろっているかを調べる。読むだけで、何も書き換えない。
+
+使い方:
+  check-pr-artifacts OWNER/REPO PR
+      公開済みの Artifact を調べる。
+  check-pr-artifacts OWNER/REPO PR --files Architecture.html featuremap.md [--context Architecture-context.html]
+      公開する前のファイルを調べる。PR の head と変更したファイルは GitHub から読む。
+
+公開は、PR の head を push し終えてから次のコマンドで行う。結び付く先は、その時点の head になる。
+  gh pr-artifact publish PR -R OWNER/REPO Architecture.html#Architecture featuremap.md#FeatureMap
+# の後ろが Artifact の名前になる。省くと Architecture.html のように拡張子まで名前に入る。
+レベル 1 の図も載せるときは、Architecture-context.html#Architecture-context を先頭に足す。
+PR の本文には、この 2 つの Artifact があることを一文で書く。
+
+終了コード: 0 = すべて ok、1 = NG がある、2 = 調べられなかった。
+
+レベル 1 の図（Architecture-context）は、.tf .tfvars .hcl .tofu などを変える PR では必ず要る。
+ほかの PR でも、あれば同じように調べる。Architecture には、題か副題に
+  レベル 1 の「X」の中
+と書く。X は、レベル 1 の図でこの枠に当たる箱の名前。
+
+FeatureMap で調べる表は、見出しに次の 6 列がすべてあるもの。
+  機能 / 下位機能 | 入口 | 検証の種類 | 検証の中身 | 結果 | 証拠
+結果の欄は、最初に出てくる PASS / FAIL / 未検証 をその行の結果として読む。
+PASS の行には、head のコミットの SHA（7 桁以上）と、実行したコマンドが要る。
+コマンドは `terraform test` のように、引数まで 1 つの `code` に書く。引数がなければ `./test.sh` のように ./ で始める。
+表の中の | は \\| と書く。件数を書くときは、その実行の全体の数にする。
+"""
+import argparse
+import html
+import json
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import List, Optional
+
+COLUMNS = ("機能", "入口", "検証の種類", "検証の中身", "結果", "証拠")
+TYPES = {"Architecture": "embedded_html", "FeatureMap": "generic"}
+CONTEXT = "Architecture-context"  # C4 のレベル 1
+INFRA = (".tf", ".tf.json", ".tfvars", ".tfvars.json", ".hcl", ".tofu")
+MARK = {True: "ok", False: "NG", None: "--"}
+
+
+@dataclass
+class Artifact:
+    type: str
+    body: str
+    commit: Optional[str]
+
+
+@dataclass
+class PullRequest:
+    head: str
+    body: str
+    infra: bool
+
+
+@dataclass
+class Row:
+    line: int
+    text: str
+    status: str
+    evidence: str
+
+
+@dataclass
+class Check:
+    name: str
+    ok: Optional[bool]  # None は対象外
+    detail: str
+
+
+class CannotCheck(Exception):
+    pass
+
+
+def main() -> int:
+    args = parse_args()
+    local, names = bool(args.files), []
+    try:
+        with ThreadPoolExecutor() as pool:
+            pending_infra = pool.submit(changes_infra, args.repo, args.pr)
+            pending_artifacts = None if local else pool.submit(fetch_artifacts, args.repo, args.pr)
+            pr = fetch_pull_request(args.repo, args.pr, pending_infra)
+        if local:
+            architecture, feature_map = (read_local(name, path) for name, path in zip(TYPES, args.files))
+            context = read_local(CONTEXT, args.context) if args.context else None
+        else:
+            published = pending_artifacts.result()
+            names = [item["name"] for item in published]
+            architecture, feature_map, context = (pick(published, name, pr.head) for name in (*TYPES, CONTEXT))
+    except CannotCheck as error:
+        print(f"調べられませんでした: {error}", file=sys.stderr)
+        return 2
+
+    checks = [
+        *check_context(context, architecture, pr, local, names),
+        *check_attached("Architecture", architecture, pr.head, local, names),
+        *check_diagram("Architecture", architecture),
+        *check_attached("FeatureMap", feature_map, pr.head, local, names),
+        *check_feature_map(feature_map, pr.head),
+        check_pr_body(pr, local),
+    ]
+    failed = sum(check.ok is False for check in checks)
+    print(f"{args.repo}#{args.pr} head {pr.head[:7]}{'（公開前のファイル）' if local else ''}")
+    for check in checks:
+        print(f"{MARK[check.ok]}  {check.name}: {check.detail}")
+    print(f"結果: {f'NG {failed} 件' if failed else 'すべて ok'}")
+    return 1 if failed else 0
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("repo", metavar="OWNER/REPO")
+    parser.add_argument("pr", metavar="PR", type=int)
+    parser.add_argument("--files", nargs=2, metavar=("HTML", "MD"), type=Path)
+    parser.add_argument("--context", metavar="HTML", type=Path, help="レベル 1 の図。--files と一緒に使う")
+    args = parser.parse_args()
+    if args.context and not args.files:
+        parser.error("--context は --files と一緒に使う")
+    return args
+
+
+def fetch_pull_request(repo: str, number: int, pending_infra) -> PullRequest:
+    data = gh("pr", "view", str(number), "-R", repo, "--json", "headRefOid,body")
+    return PullRequest(head=data["headRefOid"], body=data["body"], infra=pending_infra.result())
+
+
+def changes_infra(repo: str, number: int) -> bool:
+    # gh pr view の files は 100 件で切れるので、API を最後のページまで読む。
+    pages = gh("api", f"repos/{repo}/pulls/{number}/files?per_page=100", "--paginate", "--slurp")
+    return any(item["filename"].endswith(INFRA) for page in pages for item in page)
+
+
+def fetch_artifacts(repo: str, number: int) -> List[dict]:
+    # 既定の list は head に結び付いた版しか返さない。古くなったものを「無い」と取り違えないよう all で読む。
+    return gh("pr-artifact", "list", str(number), "-R", repo, "--commit", "all",
+              "--json", "name,type,commitOid,updatedAt,body")
+
+
+def gh(*args: str):
+    try:
+        # gh も mise の shim のことがあるので、設定を信頼済みのホームから呼ぶ。
+        done = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60, cwd=Path.home())
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise CannotCheck(f"gh {args[0]} を実行できない（{error}）")
+    if done.returncode != 0:
+        raise CannotCheck(f"gh {' '.join(args[:3])}: {done.stderr.strip()}")
+    try:
+        return json.loads(done.stdout)
+    except json.JSONDecodeError:
+        raise CannotCheck(f"gh {' '.join(args[:3])} の出力が JSON ではない: {done.stdout[:200]!r}")
+
+
+def read_local(name: str, path: Path) -> Artifact:
+    try:
+        return Artifact(type=TYPES.get(name, "embedded_html"), body=path.read_text(encoding="utf-8"), commit=None)
+    except (OSError, UnicodeDecodeError) as error:
+        raise CannotCheck(f"{path} を読めない（{error}）")
+
+
+def pick(published: List[dict], name: str, head: str) -> Optional[Artifact]:
+    # 名前は公開した人ごとに別なので、同じ名前が 2 つあり得る。head のもの、新しいものの順に選ぶ。
+    named = [item for item in published if item["name"] == name]
+    if not named:
+        return None
+    best = max(named, key=lambda item: (item["commitOid"] == head, item["updatedAt"]))
+    return Artifact(type=best["type"], body=best["body"], commit=best["commitOid"] or "")
+
+
+def check_context(context: Optional[Artifact], architecture: Optional[Artifact], pr: PullRequest,
+                  local: bool, names: List[str]) -> List[Check]:
+    if context is None and not pr.infra:
+        return [Check(f"{CONTEXT} がある", None, "無い。インフラの変更は無いが、初めて読む人が見る PR なら要る")]
+    checks = [*check_attached(CONTEXT, context, pr.head, local, names), *check_diagram(CONTEXT, context)]
+    if context and architecture:
+        checks.append(check_zoom(visible_text(context.body), visible_text(architecture.body)))
+    return checks
+
+
+def check_zoom(level1: str, level2: str) -> Check:
+    name = "レベル 1 の箱から Architecture へ辿れる"
+    parent = re.search(r"レベル1の「(.+?)」の中", level2)
+    if not parent:
+        return Check(name, False, "Architecture に「レベル 1 の「X」の中」と書いていない")
+    found = parent[1] in level1
+    return Check(name, found, f"「{parent[1]}」" + ("" if found else f"が {CONTEXT} に無い"))
+
+
+def check_attached(name: str, artifact: Optional[Artifact], head: str, local: bool,
+                   names: List[str]) -> List[Check]:
+    if artifact is None:
+        return [Check(f"{name} がある", False, f"無い。あるのは {'、'.join(names) or '0 件'}")]
+    expected = TYPES.get(name, "embedded_html")
+    found = Check(f"{name} がある", artifact.type == expected,
+                  artifact.type if artifact.type == expected else f"種類が {artifact.type}。{expected} で公開する")
+    if local:
+        return [found, Check(f"{name} が head に結び付く", None, "公開前")]
+    bound = artifact.commit == head
+    commit = artifact.commit[:7] or "コミットなし"
+    return [found, Check(f"{name} が head に結び付く", bound, commit if bound else f"{commit}。head は {head[:7]}")]
+
+
+def check_diagram(name: str, artifact: Optional[Artifact]) -> List[Check]:
+    if artifact is None:
+        return []
+    start = artifact.body.lstrip("\ufeff \t\r\n")
+    is_html = start.lower().startswith("<!doctype html")
+    marked = "このPR" in visible_text(artifact.body)
+    return [
+        Check(f"{name} が HTML だけ", is_html,
+              "<!DOCTYPE html> で始まる" if is_html else
+              f"先頭が {start[:40]!r}。公開済みの本文は gh pr-artifact view PR 番号 --json body --jq .body で取り出す"),
+        Check(f"{name} に「この PR」の印", marked, "ある" if marked else "図の中の文字に無い"),
+    ]
+
+
+def visible_text(body: str) -> str:
+    drawn = re.sub(r"(?s)<!--.*?-->|<(style|script|title)\b.*?</\1>|<[^>]+>", " ", body)
+    return re.sub(r"\s+", "", html.unescape(drawn))
+
+
+def check_feature_map(artifact: Optional[Artifact], head: str) -> List[Check]:
+    if artifact is None:
+        return []
+    rows = feature_rows(artifact.body)
+    passed = [row for row in rows if row.status == "PASS"]
+    counts = "、".join(f"{status} {n}" for status in ("PASS", "FAIL", "未検証", "")
+                      if (n := sum(row.status == status for row in rows)) and status)
+    has_formal = "形式検証" in artifact.body or "未検証（形式）" in artifact.body
+    return [
+        Check("FeatureMap に 6 列の表", bool(rows), f"{len(rows)} 行（{counts or '結果なし'}）" if rows else "無い"),
+        every("結果が PASS / FAIL / 未検証", rows, lambda row: bool(row.status)),
+        every("PASS に head の SHA", passed, lambda row: names_commit(row.text, head)),
+        every("PASS にコマンド", passed, lambda row: any(map(is_command, code_spans(row.text)))),
+        every("PASS に証拠", passed, lambda row: row.evidence not in ("", "-", "—", "–", "なし")),
+        Check("形式検証の有無", has_formal, "書いてある" if has_formal else "形式検証に触れていない"),
+    ]
+
+
+def check_pr_body(pr: PullRequest, local: bool) -> Check:
+    if local:
+        return Check("PR 本文が 2 つに触れる", None, "公開前")
+    missing = [name for name in TYPES if name not in pr.body]
+    return Check("PR 本文が 2 つに触れる", not missing, "触れている" if not missing else f"{'、'.join(missing)} が無い")
+
+
+def feature_rows(markdown: str) -> List[Row]:
+    rows: List[Row] = []
+    columns: Optional[List[str]] = None
+    fence = ""
+    for number, line in enumerate(markdown.splitlines(), 1):
+        mark = re.match(r"\s*(`{3,}|~{3,})", line)
+        if fence:
+            if mark and mark[1].startswith(fence):
+                fence = ""
+            continue
+        if mark:
+            fence, columns = mark[1], None
+            continue
+        if "|" not in line:
+            columns = None
+            continue
+        cells = split_cells(line)
+        if columns is None:
+            columns = cells
+        elif is_feature_table(columns) and not all(re.fullmatch(r":?-+:?", cell) for cell in cells):
+            cell = dict(zip(columns, cells))
+            rows.append(Row(number, line, status_of(cell.get("結果", "")), cell.get("証拠", "")))
+    return rows
+
+
+def split_cells(line: str) -> List[str]:
+    inner = re.sub(r"^\s*\||(?<!\\)\|\s*$", "", line)
+    return [cell.strip().strip("*").strip() for cell in re.split(r"(?<!\\)\|", inner)]
+
+
+def is_feature_table(columns: List[str]) -> bool:
+    return columns[0].startswith(COLUMNS[0]) and all(name in columns for name in COLUMNS[1:])
+
+
+def status_of(result: str) -> str:
+    first = re.search(r"PASS|FAIL|未検証", result)
+    return first[0] if first else ""
+
+
+def every(name: str, rows: List[Row], accept) -> Check:
+    if not rows:
+        return Check(name, None, "対象の行が無い")
+    bad = [row.line for row in rows if not accept(row)]
+    lines = "、".join(map(str, bad[:8])) + (" ほか" if len(bad) > 8 else "")
+    return Check(name, not bad, f"{len(rows) - len(bad)}/{len(rows)}" + (f"。無いのは {lines} 行目" if bad else ""))
+
+
+def names_commit(text: str, head: str) -> bool:
+    return any(head.startswith(found) for found in re.findall(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])", text))
+
+
+def code_spans(text: str) -> List[str]:
+    return [span.replace("\\|", "|").strip() for span in re.findall(r"`([^`]+)`", text)]
+
+
+def is_command(span: str) -> bool:
+    words = re.sub(r"^(\$\s+)?([A-Z_][A-Z0-9_]*=\S*\s+)*", "", span).split()
+    if not words or not re.fullmatch(r"[a-z0-9_.~/$-][\w.~/$@+-]*", words[0]):
+        return False
+    if len(words) == 1:
+        return words[0].startswith(("./", "~/"))
+    return words[1] not in ("=", "==", "!=", ":")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
